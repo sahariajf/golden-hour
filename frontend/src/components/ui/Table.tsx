@@ -19,10 +19,12 @@ export function Table({ caption, head, children }: Props) {
 export const rowClass =
   "genie group block rounded-panel border border-line bg-surface px-4 py-3 md:table-row md:h-14 md:border-0 md:bg-transparent md:p-0";
 
-export function Cell({ label, children, className = "" }: { label?: string; children: React.ReactNode; className?: string }) {
+type CellProps = { label?: string; middle?: boolean; className?: string; children: React.ReactNode };
+
+export function Cell({ label, middle, className = "", children }: CellProps) {
   return (
     <td
-      className={`flex flex-wrap justify-between gap-x-4 py-1 md:table-cell md:border-y md:border-line md:bg-surface md:px-4 md:py-3 md:align-top md:first:rounded-l-panel md:first:border-l md:last:rounded-r-panel md:last:border-r md:group-hover:bg-page ${className}`}
+      className={`flex flex-wrap justify-between gap-x-4 py-1 md:table-cell md:border-y md:border-line md:bg-surface md:px-4 md:py-3 md:first:rounded-l-panel md:first:border-l md:last:rounded-r-panel md:last:border-r md:group-hover:bg-page ${middle ? "md:align-middle" : "md:align-top"} ${className}`}
     >
       {label && <span className="text-muted md:hidden">{label}</span>}
       {children}

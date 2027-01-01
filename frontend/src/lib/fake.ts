@@ -119,7 +119,10 @@ function load(): Saved {
             { id: 10, name: "Test Officer", email: "neon@example.test", access: "ACTIVE" },
             { id: 11, name: "নতুন অফিসার", email: "new@example.test", access: "PENDING" },
           ]
-        : [{ id: 20 + i, name: "Test Officer", email: `${id.toLowerCase()}@example.test`, access: "ACTIVE" }],
+        : [
+            { id: 20 + i, name: "Test Officer", email: `${id.toLowerCase()}@example.test`, access: "ACTIVE" as const },
+            ...(id === "SKY" ? [{ id: 12, name: "Second Officer", email: "second@example.test", access: "PENDING" as const }] : []),
+          ],
     })),
     notices: [{ id: 1, title: "Eid opening hours", text: "Branches close at 2 pm.\nঈদের দিন বন্ধ।", updatedAt: base.openedAt }],
   };
