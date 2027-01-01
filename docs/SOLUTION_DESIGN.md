@@ -219,6 +219,8 @@ Why: a bank needs enough to act and to explain its freeze, and no more.
 ## 2.9 Deployment
 
 - One DigitalOcean droplet with Docker Compose: Caddy, backend, front end, PostgreSQL.
+- The droplet is shared with another live site, so our containers have memory and CPU limits and listen only inside the server. The server's own Caddy gives us HTTPS.
+- GitHub checks, builds and deploys each push to `main`. Its key can run only `deploy/deploy.sh`, which goes back to the previous version if the new one doesn't start. We switch deployment off before the deadline.
 - Containers start again by themselves. The database is on a saved volume.
 - **Testing the deployed version:** the Test Runner on our laptop can't be reached from the droplet. So we also run the Test Runner **on the droplet**, closed to the internet.
 - For judging we change only `CITY_URL` and `CITY_KEY`.

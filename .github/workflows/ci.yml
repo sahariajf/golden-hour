@@ -60,33 +60,19 @@ jobs:
   deploy:
     needs: images
     runs-on: ubuntu-latest
-    permissions: { contents: read, packages: read }
+    permissions: { packages: read }
     concurrency: { group: deploy, cancel-in-progress: false }
-    env:
-      HOST: ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}
-      REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
-      - uses: actions/checkout@v4
-      - name: Prepare SSH
+      # On the server, this key can only run deploy/deploy.sh.
+      - name: Deploy this commit
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          TARGET: ${{ secrets.DEPLOY_TARGET }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           install -m 700 -d ~/.ssh
-          printf '%s\n' "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/id_ed25519
-          printf '%s\n' "${{ secrets.DEPLOY_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/id_ed25519
-      - name: Deploy this commit
-        run: |
-          scp deploy/compose.yml deploy/Caddyfile "$HOST:golden-hour/"
-          echo "$REGISTRY_TOKEN" | ssh "$HOST" "docker login ghcr.io -u ${{ github.actor }} --password-stdin"
-          ssh "$HOST" "cd golden-hour \
-            && sed -i 's/^IMAGE_TAG=.*/IMAGE_TAG=${{ github.sha }}/' .env \
-            && docker compose pull --quiet backend frontend \
-            && docker compose up -d --remove-orphans \
-            && docker logout ghcr.io"
-      - name: Check that the backend answers
-        run: |
-          ssh "$HOST" 'for i in $(seq 1 20); do
-            docker exec golden-hour-backend-1 wget -qO- http://127.0.0.1:9000/health && exit 0
-            sleep 2
-          done
-          docker logs --tail 50 golden-hour-backend-1
-          exit 1'
+          printf '%s' "$REGISTRY_TOKEN" | ssh "$TARGET" "$GITHUB_SHA"

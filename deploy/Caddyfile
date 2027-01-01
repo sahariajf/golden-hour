@@ -1,4 +1,5 @@
-{$SITE_ADDRESS} {
+# The server's own Caddy handles HTTPS and sends our host name here.
+:80 {
 	@backend path /events /health /api/*
 	handle @backend {
 		reverse_proxy backend:9000
