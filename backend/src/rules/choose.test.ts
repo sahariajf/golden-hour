@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { channelAt, missingEvidence, rulesInForce } from "./choose.ts";
+import { channelAt, isBeingRead, missingEvidence, rulesInForce } from "./choose.ts";
 import type { DocumentReading, ReadDocument, Rule } from "./types.ts";
 
 const rule = (cite: string, change: Partial<Rule> = {}): Rule => ({
@@ -48,4 +48,11 @@ test("the night channel works over midnight", () => {
   const documents = [document("C", "OHB", "2026-01-01", { night_channel: { channel: "NIGHT", from: "23:30", to: "06:00" } })];
   const at = (time: string) => channelAt(documents, "OHB", "2027-01-01", time, new Set());
   assert.deepEqual([at("23:29"), at("23:30"), at("02:00"), at("06:00")], [undefined, "NIGHT", "NIGHT", undefined]);
+});
+
+test("while a replaced document is being read, only its own bank waits, or all banks for a city document", () => {
+  assert.equal(isBeingRead(new Set(["NEON"]), "NEON"), true);
+  assert.equal(isBeingRead(new Set(["NEON"]), "DOEL"), false);
+  assert.equal(isBeingRead(new Set(["CITY"]), "DOEL"), true);
+  assert.equal(isBeingRead(new Set(), "NEON"), false);
 });

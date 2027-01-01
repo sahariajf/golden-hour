@@ -1,10 +1,10 @@
 import { hidePhones } from "../records/private.ts";
+import { waitBeforeNextTry } from "./away.ts";
 import { failJob, finishJob, retryJob, takeJob, type Job } from "./queue.ts";
 
 export type JobHandler = (job: Job) => Promise<void>;
 
 const MAX_AT_ONCE = 16;
-const MAX_ATTEMPTS = 6;
 const IDLE_MS = 100;
 
 export class Worker {
@@ -58,15 +58,18 @@ export class Worker {
       await handler(job);
       await finishJob(job.id);
     } catch (error) {
-      await this.#giveBack(job, describe(error));
+      await this.#giveBack(job, error);
     }
   }
 
-  async #giveBack(job: Job, error: string): Promise<void> {
+  /** Tries again later. How often depends on the failure: a bank that is down can come back, a fault of our own can't. */
+  async #giveBack(job: Job, failure: unknown): Promise<void> {
+    const error = describe(failure);
     this.#log(`Job ${job.id} (${job.kind}) failed, attempt ${job.attempts}: ${error}`);
+    const wait = waitBeforeNextTry(job.attempts, failure);
     try {
-      if (job.attempts >= MAX_ATTEMPTS) await failJob(job.id, error);
-      else await retryJob(job.id, error, 250 * 2 ** job.attempts);
+      if (wait === null) await failJob(job.id, error);
+      else await retryJob(job.id, error, wait);
     } catch (dbError) {
       // The job stays RUNNING and is taken back at the next start.
       this.#log(`Could not save the failure of job ${job.id}: ${describe(dbError)}`);

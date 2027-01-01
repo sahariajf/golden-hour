@@ -6,7 +6,7 @@ import { correctionsFor } from "../corrections/store.ts";
 import { pool } from "../db/pool.ts";
 import { accountFacts } from "../facts/account-facts.ts";
 import { recordStep } from "../records/steps.ts";
-import { neededEvidence, rulesInForce, type RuleInForce } from "../rules/choose.ts";
+import { isBeingRead, neededEvidence, rulesInForce, type RuleInForce } from "../rules/choose.ts";
 import { libraryOfRun } from "../rules/library.ts";
 import { cityDay } from "../runs/clock.ts";
 import type { RunContext } from "../runs/context.ts";
@@ -81,6 +81,8 @@ async function refuseStranger(run: RunContext, file: CaseFile, account: FullAcco
 
 async function decide(run: RunContext, file: CaseFile, account: FullAccount, freezes: Freeze[], owns: boolean): Promise<void> {
   const library = await libraryOfRun(run.runId);
+  // The bank replaced a document a moment ago. We decide when the AI has read the new one: every open case is looked at again then.
+  if (isBeingRead(library.beingRead, account.bank) && run.clock.minutesLeft() > closingMinutes(run)) return wait(run, file);
   const release = rulesInForce(library.documents, account.bank, "RELEASE", cityDay(run.clock.now()), library.withdrawn)[0];
   const transfers = (await run.city.accountTransfers(account.account_id)).toSorted((a, b) => Date.parse(b.at) - Date.parse(a.at));
   const amounts = new Set(freezes.map((freeze) => freeze.amount));

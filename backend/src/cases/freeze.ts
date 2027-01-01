@@ -1,13 +1,14 @@
-import { startAction } from "../actions/send.ts";
+import { neverArrived, startAction } from "../actions/send.ts";
 import type { TheftJudgement } from "../ai/judge.ts";
 import type { Account, AskInfo, Transfer } from "../city/types.ts";
-import { channelAt, missingEvidence, rulesInForce, type RuleInForce } from "../rules/choose.ts";
+import { channelAt, isBeingRead, missingEvidence, rulesInForce, type RuleInForce } from "../rules/choose.ts";
 import type { RunLibrary } from "../rules/library.ts";
 import type { EvidenceKind } from "../rules/types.ts";
 import { cityDay, cityTimeOfDay } from "../runs/clock.ts";
 import type { RunContext } from "../runs/context.ts";
 import type { TracedAccount } from "../trace/tracer.ts";
 import { actionsOf, HOLDS_MONEY, isWaiting, wasAsked, type CaseFile, type FreezeRow } from "./case-file.ts";
+import { closingMinutes } from "./close.ts";
 import { evidenceFor, kindsOf, pickEvidence, type EvidenceIds } from "./evidence.ts";
 
 /** A freeze takes about 6 city minutes, and one that starts later can't finish. */
@@ -43,8 +44,12 @@ export async function freezeAccount(context: FreezeContext, traced: TracedAccoun
   const needed = Math.min(traced.remaining - frozenAmount(file, traced.accountId), freeMoney(account), leftToFreeze);
   if (needed < 1) return { state: "DONE" };
   if (run.clock.minutesLeft() < MINUTES_FOR_A_FREEZE) return { state: "STUCK", why: "There was no time left for a freeze." };
+  // The bank replaced a document a moment ago. A request under the old rule would be refused, so the new one is worth the wait.
+  if (isBeingRead(library.beingRead, traced.bank)) {
+    return run.clock.minutesLeft() > closingMinutes(run) ? { state: "WAITING" } : { state: "STUCK", why: `${traced.bank} changed its rule, and we could not read the new one in time.` };
+  }
 
-  const sent = requests.filter((action) => action.status !== "FAILED");
+  const sent =requests.filter((action) => action.status !== "FAILED");
   const rejected = sent.filter((action) => action.result?.status === "REJECTED");
   const reasons = new Set(rejected.map((action) => action.result?.reason));
   if (rejected.length >= MOST_REJECTIONS) return { state: "STUCK", why: `The bank rejected our requests: ${[...reasons].join(", ")}.` };
@@ -105,12 +110,16 @@ export async function confirmFreezes(context: FreezeContext, traced: TracedAccou
   const { run, file, library, stolen } = context;
   let waiting = false;
   for (const freeze of file.freezes.filter((item) => item.status === "UNDER_REVIEW" || (item.status === "ACTIVE" && item.kind === "TEMPORARY"))) {
-    const confirmations = actionsOf(file, "CONFIRM_FREEZE").filter((action) => action.request.freeze_id === freeze.freeze_id);
+    // A confirmation that was lost because the bank was down is no answer of the bank, so it doesn't count and can go again.
+    const confirmations = actionsOf(file, "CONFIRM_FREEZE").filter((action) => action.request.freeze_id === freeze.freeze_id && !neverArrived(action));
     if (confirmations.some(isWaiting)) {
       waiting = true;
       continue;
     }
-    const rules = confirmingRules(context, freeze);
+    // While the AI reads a document that the bank replaced, we don't know what a confirmation needs. The freeze is only kept alive.
+    const reading = isBeingRead(library.beingRead, freeze.bank);
+    if (reading) waiting = true;
+    const rules = reading ? [] : confirmingRules(context, freeze);
     const arrivals = traced.find((account) => account.accountId === freeze.account_id)?.arrivals.map((arrival) => arrival.ref) ?? [];
     const ids = evidenceFor(file, freeze.account_id, arrivals, freeze.amount, stolen);
     const ready = rules.find(({ rule }) => missingEvidence(rule, freeze.amount, kindsOf(ids)).length === 0);

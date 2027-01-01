@@ -9,7 +9,7 @@ import { advanceTheft } from "../cases/theft.ts";
 import { advanceSoon, caseLane } from "../cases/wake.ts";
 import { CityError, CityRun } from "../city/client.ts";
 import type { ActionResult, CityEvent, EventOf } from "../city/types.ts";
-import { pool } from "../db/pool.ts";
+import { inTransaction, pool } from "../db/pool.ts";
 import { saveDocument } from "../documents/store.ts";
 import { recordStep } from "../records/steps.ts";
 import { readChangedDocument } from "../rules/library.ts";
@@ -84,11 +84,16 @@ async function loseFreeze(event: EventOf<"FREEZE_LAPSED">, runId: number): Promi
 
 async function changeRule(event: EventOf<"RULE_CHANGE">, runId: number, cityRunId: string): Promise<void> {
   const pdf = event.document.attachment ? await new CityRun(cityRunId).file(event.document.attachment.url) : null;
+  // From here on the cases of this bank wait: its new document is saved, but not read yet (see isBeingRead).
   await saveDocument(pool, event.document, pdf, runId);
-  await pool.query("INSERT INTO withdrawn_documents (run_id, document_id, withdrawn_at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING", [runId, event.withdrawn, event.at]);
+  // The old document is out at once, and its freezes must be confirmed again, also if reading the new one fails.
+  // Only the first time: if this job runs again, a freeze that was confirmed meanwhile must not go back under review.
+  await inTransaction(async (db) => {
+    const { rowCount } = await db.query("INSERT INTO withdrawn_documents (run_id, document_id, withdrawn_at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING", [runId, event.withdrawn, event.at]);
+    if (rowCount) await db.query("UPDATE freezes SET status = 'UNDER_REVIEW' WHERE run_id = $1 AND freeze_id = ANY($2)", [runId, event.freezes_under_review]);
+  });
   const reading = await readChangedDocument(event.document.id, runId);
   await recordStep({ runId, cityTime: event.at, kind: "EVENT", title: `${event.bank} replaced ${event.withdrawn} with ${event.document.id}`, result: reading.rules.map((rule) => `${rule.action}: ${rule.condition}`).join("\n"), documents: [event.withdrawn, event.document.id] });
-  await pool.query("UPDATE freezes SET status = 'UNDER_REVIEW' WHERE run_id = $1 AND freeze_id = ANY($2)", [runId, event.freezes_under_review]);
   const { rows } = await pool.query<{ id: number }>("SELECT id FROM cases WHERE run_id = $1 AND closed_at IS NULL", [runId]);
   for (const open of rows) await advanceSoon(runId, open.id);
 }

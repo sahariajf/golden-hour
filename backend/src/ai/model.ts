@@ -3,6 +3,7 @@ import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type { z } from "zod";
 import { config } from "../config.ts";
 import { pool } from "../db/pool.ts";
+import { AwayError, isAway } from "../worker/away.ts";
 
 /** Reads and writes text. In our test the smaller Haiku misread Banglish, so we don't use it. */
 export const READER = "claude-sonnet-5-6" as const;
@@ -40,14 +41,18 @@ interface Question<T> {
 export async function ask<T>(question: Question<T>): Promise<T> {
   const other = question.model === JUDGE ? READER : JUDGE;
   const errors: string[] = [];
+  let isDown = true;
   for (const model of [question.model, other, question.model]) {
     try {
       return await askOnce({ ...question, model });
     } catch (error) {
       errors.push(`${model}: ${error instanceof Error ? error.message : error}`);
+      isDown &&= error instanceof Anthropic.APIConnectionError || isAway(error);
     }
   }
-  throw new Error(`The AI could not answer (${question.purpose}). ${errors.join(" | ")}`);
+  // An AI that is down or too busy can come back, so the work is tried for longer. An answer that it can't give costs money each time.
+  const message = `The AI could not answer (${question.purpose}). ${errors.join(" | ")}`;
+  throw isDown ? new AwayError(message) : new Error(message);
 }
 
 async function askOnce<T>(question: Question<T>): Promise<T> {

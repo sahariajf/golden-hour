@@ -7,6 +7,7 @@ import { recordStep } from "../records/steps.ts";
 import { libraryOfRun } from "../rules/library.ts";
 import type { RunContext } from "../runs/context.ts";
 import { addJob } from "../worker/queue.ts";
+import { BANK_UNAVAILABLE } from "./bank-down.ts";
 import { checkLater, sendAction, startAction } from "./send.ts";
 
 /** An ACTION_RESULT event arrived. It waits in the lane of its case, so that it can't change a case while we decide about it. */
@@ -193,7 +194,7 @@ async function settleUnknownFreezes(run: RunContext, file: CaseFile, list: Actio
 }
 
 async function giveUp(run: RunContext, action: ActionRow): Promise<void> {
-  await pool.query("UPDATE actions SET status = 'FAILED', result = $2 WHERE id = $1", [action.id, { status: "REJECTED", reason: "BANK_UNAVAILABLE" }]);
+  await pool.query("UPDATE actions SET status = 'FAILED', result = $2 WHERE id = $1", [action.id, { status: "REJECTED", reason: BANK_UNAVAILABLE }]);
   await recordStep({ runId: run.runId, caseId: action.case_id, cityTime: run.clock.now().toISOString(), kind: "RESULT", title: "The bank never received the request, so we can send it again", data: { action: action.id } });
   await advanceSoon(run.runId, action.case_id);
 }

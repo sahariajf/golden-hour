@@ -1,4 +1,5 @@
 import { checkInterruptedActions } from "./actions/send.ts";
+import { wakeForgottenCases } from "./cases/wake.ts";
 import { config } from "./config.ts";
 import { migrate } from "./db/migrate.ts";
 import { pool } from "./db/pool.ts";
@@ -11,8 +12,10 @@ import { handlers } from "./worker/handlers.ts";
 import { takeBackCutOffJobs } from "./worker/queue.ts";
 import { Worker } from "./worker/worker.ts";
 
+const WAKE_EVERY_MS = 30_000;
+
 const server = buildServer();
-const log = (message: string) => server.log.info(message);
+const log =(message: string) => server.log.info(message);
 
 for (const kind of ["uncaughtException", "unhandledRejection"] as const) {
   process.on(kind, (error: unknown) => {
@@ -31,6 +34,14 @@ await server.listen({ port: config.PORT, host: "0.0.0.0" });
 const worker = new Worker(handlers, log);
 worker.start();
 
+// Work that failed for good must not leave its case open until the end of the run.
+const waking = setInterval(() => {
+  wakeForgottenCases().then(
+    (cases) => cases && log(`Looking again at ${cases} cases that nothing was waiting for`),
+    (error: unknown) => server.log.error(`Could not look for forgotten cases: ${error instanceof Error ? error.message : error}`),
+  );
+}, WAKE_EVERY_MS);
+
 // The city may be unreachable for a moment. That must not stop the backend.
 inBackground("Catching up", () => catchUp(log));
 inBackground("Loading the bank documents", async () => {
@@ -41,6 +52,7 @@ inBackground("Loading the bank documents", async () => {
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, async () => {
+    clearInterval(waking);
     await server.close();
     await worker.stop();
     await pool.end();
