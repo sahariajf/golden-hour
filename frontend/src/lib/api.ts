@@ -11,11 +11,6 @@ export class ApiError extends Error {
 /** The only way the pages talk to the backend. The path starts after /api. */
 export async function api<T>(path: string, options: { method?: "GET" | "POST" | "PUT" | "DELETE"; body?: unknown } = {}): Promise<T> {
   const { method = "GET", body } = options;
-  // The first check removes the made-up data from every production build.
-  if (process.env.NODE_ENV !== "production" && process.env.NEXT_PUBLIC_FAKE === "1") {
-    return (await import("./fake")).fakeResponse(path, method, body) as Promise<T>;
-  }
-
   const response = await fetch(`/api${path}`, {
     method,
     headers: body === undefined ? undefined : { "Content-Type": "application/json" },
