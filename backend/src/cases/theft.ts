@@ -53,6 +53,8 @@ export async function advanceTheft(run: RunContext, file: CaseFile): Promise<voi
   await recordLinks(run, file);
   if (await releaseWrongFreezes(context, trace.accounts, judgement)) return lookAgain(run, file);
   if (judgement.theft === "NO") {
+    // A freeze that we asked for earlier can still arrive, and a closed case can't lift it.
+    if (actionsOf(file, "REQUEST_FREEZE").some(isWaiting) && run.clock.now() < latestClosing(run)) return lookAgain(run, file);
     // Nobody's money is at risk now, so we can wait for the caller's side of the story.
     if (isAnswerComing(file, "HOW_IT_HAPPENED") && run.clock.minutesLeft() > closingMinutes(run)) return lookAgain(run, file);
     return close(context, trace, judgement, "REJECTED", judgement.theft_reason);
@@ -326,9 +328,9 @@ async function closeOrWait(context: FreezeContext, trace: Trace, holding: Traced
 
 /** Comes back in a few minutes, and at the latest when it is time to close. */
 async function lookAgain(run: RunContext, file: CaseFile): Promise<void> {
-  const lastMinute = run.clock.endsAt.getTime() - closingMinutes(run) * 60_000;
-  const soon = run.clock.now().getTime() + LOOK_AGAIN_MINUTES * 60_000;
-  await advanceAt(run.runId, file.id, run.clock.toRealTime(new Date(Math.min(soon, lastMinute))));
+  const now = run.clock.now().getTime();
+  const closing = [run.clock.endsAt.getTime() - closingMinutes(run) * 60_000, latestClosing(run).getTime()].filter((time) => time > now);
+  await advanceAt(run.runId, file.id, run.clock.toRealTime(new Date(Math.min(now + LOOK_AGAIN_MINUTES * 60_000, ...closing))));
 }
 
 async function close({ run, file, stolen }: FreezeContext, trace: Trace, judgement: TheftJudgement, outcome: Outcome, reason: string): Promise<void> {
@@ -359,7 +361,7 @@ async function close({ run, file, stolen }: FreezeContext, trace: Trace, judgeme
       case "LOST":
         return [`We looked into the payment of ${TK(trace.stolen)} at once, but could not freeze the money.`, "File a police report (GD) and bring it to your bank: it is needed for the next steps.", "Don't share codes with anyone."];
       default:
-        return ["We checked the payment in the bank records.", "What we found doesn't show a theft, so no money was frozen.", "If this is about goods or an agreement, please talk to the seller first. If you have new proof, send it and we will look again."];
+        return ["We checked the payment in the bank records.", `What we found doesn't show a theft, so ${file.freezes.some((freeze) => freeze.status === "RELEASED") ? "we lifted the freeze that we had asked for" : "no money was frozen"}.`, "If this is about goods or an agreement, please talk to the seller first. If you have new proof, send it and we will look again."];
     }
   }
 }
