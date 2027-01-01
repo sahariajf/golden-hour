@@ -15,6 +15,7 @@ import type { Arrival, Lock } from "../trace/ledger.ts";
 import { traceMoney, type Trace, type TracedAccount } from "../trace/tracer.ts";
 import { actionsOf, answersOf, HOLDS_MONEY, isAnswerComing, isWaiting, wasAsked, type CaseFile } from "./case-file.ts";
 import { recordUses } from "./corrections.ts";
+import { linkVictims } from "./links.ts";
 import { closeCase, closingMinutes, latestClosing, type Outcome } from "./close.ts";
 import { confirmFreezes, freezeAccount, frozenAmount, releaseWrongFreezes, type FreezeContext } from "./freeze.ts";
 import { findTransfer, readMessage } from "./read-message.ts";
@@ -49,6 +50,7 @@ export async function advanceTheft(run: RunContext, file: CaseFile): Promise<voi
   const records = await lookUp(run, trace, own);
   await saveOwners(file, records);
   const judgement = await judgeIfChanged(context, trace, holding, records);
+  await recordLinks(run, file);
   if (await releaseWrongFreezes(context, trace.accounts, judgement)) return lookAgain(run, file);
   if (judgement.theft === "NO") {
     // Nobody's money is at risk now, so we can wait for the caller's side of the story.
@@ -228,7 +230,6 @@ async function judgeIfChanged(context: FreezeContext, trace: Trace, holding: Tra
     data: { judgement: "THEFT", ...judgement },
   });
   await recordUses(run, file, corrections, judgement.used_corrections);
-  await linkCases(run, file, judgement);
   return judgement;
 }
 
@@ -256,20 +257,9 @@ function victimFacts(id: string, records: Map<string, AccountRecord>, stolen: Tr
     });
 }
 
-/** Connects victims whose money went to the same criminal account. */
-async function linkCases(run: RunContext, file: CaseFile, judgement: TheftJudgement): Promise<void> {
-  const involved = judgement.accounts.filter((account) => account.role === "INVOLVED").map((account) => account.account);
-  if (judgement.theft !== "YES" || involved.length === 0) return;
-  const { rows } = await pool.query<{ id: number; account: string; label: string }>(
-    `SELECT DISTINCT ON (c.id) c.id, c.city_case_id AS label, a->>'accountId' AS account
-     FROM cases c, jsonb_array_elements(c.trace->'accounts') a
-     WHERE c.run_id = $1 AND c.id <> $2 AND c.kind = 'THEFT' AND c.judgement->>'theft' = 'YES' AND a->>'accountId' = ANY($3)`,
-    [run.runId, file.id, involved],
-  );
-  for (const other of rows) {
-    const reason = `Stolen money of both cases went to ${other.account}`;
-    const { rowCount } = await pool.query("INSERT INTO case_links (case_id, other_id, reason) VALUES ($1, $2, $3), ($2, $1, $3) ON CONFLICT DO NOTHING", [file.id, other.id, reason]);
-    if (rowCount) await recordStep({ runId: run.runId, caseId: file.id, cityTime: run.clock.now().toISOString(), kind: "LOOK_UP", title: `Linked with case ${other.label}`, reason });
+async function recordLinks(run: RunContext, file: CaseFile): Promise<void> {
+  for (const { otherLabel, reason } of await linkVictims(file.id)) {
+    await recordStep({ runId: run.runId, caseId: file.id, cityTime: run.clock.now().toISOString(), kind: "LOOK_UP", title: `Linked with case ${otherLabel}`, reason });
   }
 }
 

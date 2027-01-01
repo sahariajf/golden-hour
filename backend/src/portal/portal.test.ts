@@ -133,6 +133,22 @@ test("what each officer can mark as wrong", options, async () => {
   assert.deepEqual([await decisions("bcb"), await decisions("neon"), await decisions("doel"), await decisions("admin")], [["THEFT"], ["NB-9"], ["DW-5"], []]);
 });
 
+test("links victims whose money went through the same account, but not customers of an honest shop", options, async () => {
+  const add = async (label: string, accounts: string[], roles: [string, string][]) => {
+    const trace = { stolen: 1, takenAsCash: 0, trail: accounts.map((to) => ({ ref: `TX-${label}-${to}`, at: "2027-01-01T23:00:00+06:00", from: "BC-500", to, stolenAmount: 1 })), accounts: accounts.map((accountId) => ({ accountId, remaining: 0 })) };
+    const judgement = { theft: "YES", unsure: [], accounts: roles.map(([account, role]) => ({ account, role, confidence: "SURE", reason: "" })) };
+    return (await pool.query("INSERT INTO cases (run_id, city_case_id, kind, title, trace, judgement) VALUES (1, $1, 'THEFT', 'x', $2, $3) RETURNING id", [label, trace, judgement])).rows[0].id as number;
+  };
+  const first = await add("K-10", ["DW-70", "DW-71"], [["DW-71", "INVOLVED"]]);
+  const second = await add("K-11", ["DW-70", "BC-99"], [["BC-99", "HONEST"]]);
+  const third = await add("K-12", ["BC-99"], [["BC-99", "HONEST"]]);
+  const { linkVictims } = await import("../cases/links.ts");
+  assert.deepEqual(await linkVictims(second), [{ otherLabel: "K-10", reason: "Stolen money of both cases went to DW-70" }]);
+  assert.deepEqual(await linkVictims(second), [], "the same link is not made twice");
+  assert.deepEqual(await linkVictims(third), []);
+  assert.deepEqual((await call("doel", "GET", `/cases/${first}`)).body.linkedCases, [{ id: second, label: "K-11", reason: "Stolen money of both cases went to DW-70" }]);
+});
+
 test("a suspended bank is out at once, and back after it is restored", options, async () => {
   await call("admin", "POST", "/admin/banks/NEON/suspend");
   const locked = await call("neon", "GET", "/cases");
