@@ -452,3 +452,24 @@ Lists answer `{ "items": [...] }`. Errors answer `{ "error": "CODE", "message": 
 - [ ] A bank sees only its own cases, and nothing before approval
 - [ ] A new notice changes the AI's next answer
 - [ ] All data on the page comes from the backend
+
+---
+
+## 10. New in the API (all of section 6 is live)
+
+`GET /api/cases/:id` also gives:
+
+```ts
+messageToCaller: string | null;   // our last letter to the customer. null while open, or if it belongs to another bank
+reportToBank: string | null;      // our closing report
+```
+
+`GET /api/admin/overview` also gives `llmCostAllUsd` (all runs) and `llmCostPreparationUsd` (reading the bank documents once).
+
+`GET /api/answers?run=` lists questions that we answered without a case:
+
+```ts
+interface Answer { id: string; at: string; bank: BankId; customerName: string; text: string; reply: string; kind: string; documents: string[]; llmCostUsd: number }
+```
+
+Please show the two letters on the case page, and the answers as a page or a tab beside the cases. Before submission, delete `lib/fake.ts` and `frontend/docs/`.
