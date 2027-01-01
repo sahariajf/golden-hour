@@ -1,0 +1,143 @@
+import { config } from "../config.ts";
+import { RateLimiter } from "./limiter.ts";
+import type { Account, AccountTransfer, CityDocument, CityEvent, Transfer } from "./types.ts";
+
+// The city allows 10 requests a second for each run.
+const REQUESTS_PER_SECOND = 9;
+const TIMEOUT_MS = 15_000;
+const SLOW_DOWN_RETRIES = 4;
+
+export class CityError extends Error {
+  readonly status: number;
+  readonly code: string;
+
+  constructor(status: number, code: string, message: string) {
+    super(`${code}: ${message}`);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+interface RequestOptions {
+  method?: "GET" | "POST";
+  body?: unknown;
+  headers?: Record<string, string>;
+}
+
+const limiters = new Map<string, RateLimiter>();
+
+async function send(scope: string, path: string, options: RequestOptions = {}): Promise<Response> {
+  const limiter = limiters.get(scope) ?? new RateLimiter(REQUESTS_PER_SECOND);
+  limiters.set(scope, limiter);
+  for (let attempt = 0; ; attempt++) {
+    await limiter.wait();
+    const response = await fetch(config.CITY_URL + path, {
+      method: options.method ?? "GET",
+      headers: {
+        authorization: `Bearer ${config.CITY_KEY}`,
+        ...(options.body === undefined ? {} : { "content-type": "application/json" }),
+        ...options.headers,
+      },
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (response.ok) return response;
+    const error = await readError(response);
+    if (error.code !== "SLOW_DOWN" || attempt >= SLOW_DOWN_RETRIES) throw error;
+    await new Promise((resolve) => setTimeout(resolve, 300 * (attempt + 1)));
+  }
+}
+
+async function readError(response: Response): Promise<CityError> {
+  const text = await response.text();
+  try {
+    const body = JSON.parse(text) as { error: string; message: string };
+    return new CityError(response.status, body.error, body.message);
+  } catch {
+    return new CityError(response.status, "UNREADABLE_ERROR", text.slice(0, 200));
+  }
+}
+
+/** The bank documents, which need no run. */
+export const library = {
+  async list(): Promise<CityDocument[]> {
+    const documents: CityDocument[] = [];
+    let path: string | null = "/v1/documents?limit=50";
+    while (path) {
+      const page = (await (await send("library", path)).json()) as { documents: CityDocument[]; next: string | null };
+      documents.push(...page.documents);
+      path = page.next;
+    }
+    return documents;
+  },
+
+  async file(url: string): Promise<Buffer> {
+    return Buffer.from(await (await send("library", url)).arrayBuffer());
+  },
+};
+
+/** The city's API for one run. */
+export class CityRun {
+  #run: string;
+
+  constructor(cityRunId: string) {
+    this.#run = cityRunId;
+  }
+
+  async connectBank(bank: string, token: string): Promise<void> {
+    await this.#call(`/banks/${bank}/connect`, { method: "POST", body: { token } });
+  }
+
+  async inbox(after: number): Promise<CityEvent[]> {
+    return (await this.#json<{ events: CityEvent[] }>(`/inbox?after=${after}`)).events;
+  }
+
+  account(id: string): Promise<Account> {
+    return this.#json(`/accounts/${encodeURIComponent(id)}`);
+  }
+
+  transfer(ref: string): Promise<Transfer> {
+    return this.#json(`/transfers/${encodeURIComponent(ref)}`);
+  }
+
+  async accountTransfers(id: string, from?: string): Promise<AccountTransfer[]> {
+    const query = from ? `?from=${encodeURIComponent(from)}` : "";
+    return (await this.#json<{ transfers: AccountTransfer[] }>(`/accounts/${encodeURIComponent(id)}/transfers${query}`)).transfers;
+  }
+
+  async file(url: string): Promise<Buffer> {
+    return Buffer.from(await (await send(this.#run, url)).arrayBuffer());
+  }
+
+  async reply(messageId: string, message: string): Promise<void> {
+    await this.#call(`/messages/${messageId}/reply`, { method: "POST", body: { message } });
+  }
+
+  async openCase(messageIds: string[]): Promise<string> {
+    return (await this.#json<{ case_id: string }>("/cases", { method: "POST", body: { message_ids: messageIds } })).case_id;
+  }
+
+  async addMessage(caseId: string, messageId: string): Promise<void> {
+    await this.#call(`/cases/${caseId}/messages`, { method: "POST", body: { message_id: messageId } });
+  }
+
+  startAction(caseId: string, request: unknown, idempotencyKey: string): Promise<{ action_id: string; ready_at: string }> {
+    return this.#json(`/cases/${caseId}/actions`, {
+      method: "POST",
+      body: request,
+      headers: { "idempotency-key": idempotencyKey },
+    });
+  }
+
+  async closeCase(caseId: string, body: unknown): Promise<void> {
+    await this.#call(`/cases/${caseId}/close`, { method: "POST", body });
+  }
+
+  #call(path: string, options?: RequestOptions): Promise<Response> {
+    return send(this.#run, `/v1/runs/${this.#run}${path}`, options);
+  }
+
+  async #json<T>(path: string, options?: RequestOptions): Promise<T> {
+    return (await (await this.#call(path, options)).json()) as T;
+  }
+}
