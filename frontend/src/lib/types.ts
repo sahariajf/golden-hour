@@ -95,8 +95,8 @@ export interface AdminOverview {
   openCases: number;
   closedCases: number;
   llmCostUsd: number;
-  failures: { id: number; at: string; what: string; error: string; caseId: number | null }[];
-  activity: { id: number; at: string; title: string; banks: BankId[]; caseId: number | null }[];
+  failures: { id: number; at: string | null; what: string; error: string; caseId: number | null }[];
+  activity: { id: number; at: string | null; title: string; banks: BankId[]; caseId: number | null }[];
 }
 
 export interface AdminBank {

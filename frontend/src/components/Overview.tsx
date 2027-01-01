@@ -105,7 +105,7 @@ function Activity({ items, caseName, caseHref }: ActivityProps) {
             <div className="min-w-0 pb-4 group-last:pb-0">
               <p className="font-medium wrap-break-word">{item.title}</p>
               <p className="flex flex-wrap gap-x-3 text-sm text-muted">
-                <span>{formatTime(item.at)}</span>
+                {item.at && <span>{formatTime(item.at)}</span>}
                 {item.banks.length > 0 && <span>{item.banks.join(", ")}</span>}
                 {item.caseId !== null && (
                   <Link href={caseHref(item.caseId)} className="font-medium text-primary underline">

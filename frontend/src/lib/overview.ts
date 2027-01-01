@@ -27,9 +27,12 @@ export function addUpMoney(cases: CaseSummary[]): MoneyTotals {
   return totals;
 }
 
+/** The same states as in the backend, so that the banks add up to the money saved. */
+const HOLDS_MONEY: Freeze["status"][] = ["STARTING", "ACTIVE", "UNDER_REVIEW"];
+
 /** What is frozen now at each bank. All five banks are in it, also with nothing. */
 export function frozenByBank(freezes: Freeze[]): { bank: BankId; amount: number }[] {
-  const held = freezes.filter((f) => f.status === "ACTIVE" || f.status === "UNDER_REVIEW");
+  const held = freezes.filter((f) => HOLDS_MONEY.includes(f.status));
   return BANKS.map((bank) => ({
     bank,
     amount: held.filter((f) => f.bank === bank).reduce((sum, f) => sum + f.amount, 0),

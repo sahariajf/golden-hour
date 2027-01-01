@@ -41,7 +41,7 @@ export function AttentionList({ freezes, failures, banks, caseName, caseHref }: 
       key: `failure-${failure.id}`,
       icon: <CircleAlert size={28} className="text-lost" aria-hidden />,
       title: `Failed: ${failure.what}`,
-      text: `${failure.error}, ${formatTime(failure.at)}, ${caseName(failure.caseId)}`,
+      text: [failure.error, formatTime(failure.at), caseName(failure.caseId)].filter(Boolean).join(", "),
       href: hrefOf(failure.caseId),
       action: "Open case",
     })),
