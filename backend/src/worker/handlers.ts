@@ -1,4 +1,4 @@
-import { checkAction, receiveResult, saveEvidence } from "../actions/results.ts";
+import { applyResult, checkAction, receiveResult, saveEvidence } from "../actions/results.ts";
 import { assignMessage } from "../cases/assign.ts";
 import { loadCase, type MessageRow } from "../cases/case-file.ts";
 import { refuseOther } from "../cases/other.ts";
@@ -8,7 +8,7 @@ import { advanceRelease } from "../cases/release.ts";
 import { advanceTheft } from "../cases/theft.ts";
 import { advanceSoon } from "../cases/wake.ts";
 import { CityError, CityRun } from "../city/client.ts";
-import type { CityEvent, EventOf } from "../city/types.ts";
+import type { ActionResult, CityEvent, EventOf } from "../city/types.ts";
 import { pool } from "../db/pool.ts";
 import { saveDocument } from "../documents/store.ts";
 import { recordStep } from "../records/steps.ts";
@@ -31,7 +31,7 @@ async function startRun(event: EventOf<"RUN_STARTED">, runId: number): Promise<v
 async function receiveMessage(event: EventOf<"MESSAGE">, runId: number): Promise<void> {
   const run = await runContext(runId);
   const message = { message_id: event.id, bank: event.bank, customer: event.customer, text: event.text, transfer_ref: event.transfer_ref, attachments: event.attachments };
-  const { rows } = await pool.query<MessageRow & { reply: string | null }>(
+  const { rows } = await pool.query<MessageRow>(
     `INSERT INTO messages (run_id, message_id, bank, customer, text, transfer_ref, attachments, city_time)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (run_id, message_id) DO UPDATE SET bank = excluded.bank RETURNING *`,
     [runId, event.id, event.bank, event.customer, event.text, event.transfer_ref, JSON.stringify(event.attachments), event.at],
@@ -40,7 +40,7 @@ async function receiveMessage(event: EventOf<"MESSAGE">, runId: number): Promise
   const understanding = saved.understanding ?? (await readMessage(run, message));
   await pool.query("UPDATE messages SET understanding = $3 WHERE run_id = $1 AND message_id = $2", [runId, event.id, understanding]);
   if (understanding.kind === "QUESTION" || understanding.kind === "NO_ACTION") {
-    const reply = saved.reply ?? (await answerMessage(run, { ...message, understanding }));
+    const reply = saved.reply ?? (await answerMessage(run, { ...saved, understanding }));
     await pool.query("UPDATE messages SET reply = $3 WHERE run_id = $1 AND message_id = $2", [runId, event.id, reply]);
     await run.city.reply(event.id, reply);
     return;
@@ -128,6 +128,7 @@ const all: Record<string, JobHandler> = {
   RULE_CHANGE: onEvent(changeRule),
   ASSIGN: async (job) => assignMessage(await runContext(job.run_id), job.payload.messageId as string),
   ADVANCE: advance,
+  APPLY_RESULT: async (job) => applyResult(await runContext(job.run_id), job.payload.actionId as number, job.payload.result as ActionResult),
   CHECK_ACTION: async (job) => checkAction(await runContext(job.run_id), job.payload.actionId as number),
 };
 

@@ -12,6 +12,8 @@ export interface MessageRow {
   transfer_ref: string | null;
   attachments: CityFile[];
   understanding: Understanding;
+  /** What we already wrote to this caller. */
+  reply: string | null;
 }
 
 export interface EvidenceRow {

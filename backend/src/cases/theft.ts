@@ -65,6 +65,7 @@ export async function advanceTheft(run: RunContext, file: CaseFile): Promise<voi
   waiting = (await confirmFreezes(context, trace.accounts)) || waiting;
   waiting = (await watchAndAsk(context, holding, records, judgement)) || waiting;
 
+  await sendFirstNews(context);
   await closeOrWait(context, trace, holding, judgement, problems, waiting);
 }
 
@@ -260,6 +261,20 @@ async function watchAndAsk({ run, file }: FreezeContext, holding: TracedAccount[
     await startAction(run, file, { type: "WATCH_ACCOUNT", account_id: account.accountId, minutes }, { title: `Started to watch ${account.accountId}`, reason: "Stolen money is still there and could move on at any moment." });
   }
   return waiting;
+}
+
+/** A case with a freeze stays open for a while. The victim shouldn't have to wait that long for good news. */
+async function sendFirstNews({ run, file, stolen }: FreezeContext): Promise<void> {
+  const saved = frozenAmount(file);
+  const waiting = file.messages.filter((message) => message.reply === null && stolen.every((transfer) => message.customer.accounts.includes(transfer.from_account)));
+  if (saved === 0 || waiting.length === 0) return;
+  const facts = [`We followed the money, and ${TK(saved)} of it is frozen for now.`, "We are still working on the case and will write again when we finish.", "Please file a police report (GD) if you haven't yet. Don't share codes with anyone."];
+  for (const message of waiting) {
+    message.reply = await writeToCaller({ language: message.understanding.language, message: message.text, facts }, { runId: run.runId, caseId: file.id });
+    await run.city.reply(message.message_id, message.reply);
+    await pool.query("UPDATE messages SET reply = $3 WHERE run_id = $1 AND message_id = $2", [run.runId, message.message_id, message.reply]);
+    await recordStep({ runId: run.runId, caseId: file.id, messageId: message.message_id, cityTime: run.clock.now().toISOString(), kind: "ACTION", title: "Told the caller that money is frozen", result: message.reply });
+  }
 }
 
 async function closeOrWait(context: FreezeContext, trace: Trace, holding: TracedAccount[], judgement: TheftJudgement, problems: string[], waiting: boolean): Promise<void> {

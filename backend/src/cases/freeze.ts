@@ -37,8 +37,9 @@ export async function freezeAccount(context: FreezeContext, traced: TracedAccoun
   const approvals = actionsOf(file, "ESCALATE").filter((action) => action.request.account_id === traced.accountId);
   if ([...requests, ...approvals].some(isWaiting)) return { state: "WAITING" };
 
-  const held = frozenAmount(file, traced.accountId);
-  const needed = Math.min(traced.remaining - held, freeMoney(account));
+  // Whatever else goes wrong, we never freeze more than was stolen.
+  const leftToFreeze = stolen.reduce((sum, transfer) => sum + transfer.amount, 0) - frozenAmount(file);
+  const needed = Math.min(traced.remaining - frozenAmount(file, traced.accountId), freeMoney(account), leftToFreeze);
   if (needed < 1) return { state: "DONE" };
   if (run.clock.minutesLeft() < MINUTES_FOR_A_FREEZE) return { state: "STUCK", why: "There was no time left for a freeze." };
 

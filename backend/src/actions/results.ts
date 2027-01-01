@@ -1,18 +1,23 @@
 import { readFiles } from "../ai/understand.ts";
 import { actionsOf, loadCase, type ActionRow, type CaseFile } from "../cases/case-file.ts";
-import { advanceSoon } from "../cases/wake.ts";
+import { advanceSoon, caseLane } from "../cases/wake.ts";
 import type { ActionResult, AskInfo, CityFile } from "../city/types.ts";
 import { pool } from "../db/pool.ts";
 import { recordStep } from "../records/steps.ts";
 import { libraryOfRun } from "../rules/library.ts";
 import type { RunContext } from "../runs/context.ts";
+import { addJob } from "../worker/queue.ts";
 import { checkLater, sendAction, startAction } from "./send.ts";
 
-/** An ACTION_RESULT event arrived. */
+/** An ACTION_RESULT event arrived. It waits in the lane of its case, so that it can't change a case while we decide about it. */
 export async function receiveResult(run: RunContext, cityActionId: string, result: ActionResult): Promise<void> {
   const action = (await findByCityId(run.runId, cityActionId)) ?? (await findUnanswered(run, cityActionId));
-  if (action.status === "FINISHED") return;
-  await finishAction(run, action, result);
+  await addJob(pool, { runId: run.runId, lane: caseLane(action.case_id), kind: "APPLY_RESULT", payload: { actionId: action.id, result }, priority: 10 });
+}
+
+export async function applyResult(run: RunContext, actionId: number, result: ActionResult): Promise<void> {
+  const { rows } = await pool.query<ActionRow>("SELECT * FROM actions WHERE id = $1", [actionId]);
+  if (rows[0] && rows[0].status !== "FINISHED") await finishAction(run, rows[0], result);
 }
 
 async function findByCityId(runId: number, cityActionId: string): Promise<ActionRow | undefined> {
@@ -35,8 +40,8 @@ async function findUnanswered(run: RunContext, cityActionId: string): Promise<Ac
   return rows[0];
 }
 
+/** Saves what changed first. Only then the action counts as finished, so a crash in between can't lose a freeze. */
 export async function finishAction(run: RunContext, action: ActionRow, result: ActionResult): Promise<void> {
-  await pool.query("UPDATE actions SET status = 'FINISHED', result = $2 WHERE id = $1", [action.id, result]);
   const { request } = action;
   if (request.type === "ASK_CALLER" && result.status === "AVAILABLE") {
     await saveEvidence(run, action.case_id, { messageId: request.message_id, info: request.info, evidenceId: result.evidence_id!, text: result.text ?? "", files: result.attachments ?? [] });
@@ -58,6 +63,7 @@ export async function finishAction(run: RunContext, action: ActionRow, result: A
       data: { action: action.id, result: { ...result, code: undefined } },
     });
   }
+  await pool.query("UPDATE actions SET status = 'FINISHED', result = $2 WHERE id = $1", [action.id, result]);
   if (request.type === "LIST_REQUESTS") await settleUnknownFreezes(run, await loadCase(action.case_id), result);
   await advanceSoon(run.runId, action.case_id);
 }
