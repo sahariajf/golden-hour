@@ -1,3 +1,4 @@
+import { hidePhones } from "./private.ts";
 import { pool, type Db } from "../db/pool.ts";
 
 export interface Step {
@@ -26,9 +27,9 @@ export async function recordStep(step: Step, db: Db = pool): Promise<void> {
       step.messageId ?? null,
       step.cityTime ?? null,
       step.kind,
-      step.title,
-      step.reason ?? null,
-      step.result ?? null,
+      hidePhones(step.title),
+      step.reason ? hidePhones(step.reason) : null,
+      step.result ? hidePhones(step.result) : null,
       step.documents ?? [],
       step.evidence ?? [],
       step.unsure ?? [],

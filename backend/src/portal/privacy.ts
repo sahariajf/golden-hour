@@ -40,7 +40,7 @@ export const doubtsFor = (me: Me, doubts: string[]): string[] => doubts.filter((
 
 export interface StepRow extends StepView {
   message_id: string | null;
-  data: { request?: { type?: string; account_id?: string }; judgement?: string; seen_on?: string } | null;
+  data: { request?: { type?: string; account_id?: string }; judgement?: string; seen_on?: string; correction?: number; bank?: string } | null;
 }
 
 /** One step as this person may see it, or null if it doesn't concern them. */
@@ -56,6 +56,8 @@ export function stepFor(me: Me, step: StepRow, parts: CaseParts): StepView | nul
     const isStolenMoney = parts.trace?.trail.some((item) => view.evidence.includes(item.ref));
     return isStolenMoney ? own : null;
   }
+  // What an officer wrote stays in their own bank.
+  if (data?.correction) return data.bank === me.bank ? own : { ...own, reason: HIDDEN, result: HIDDEN };
   const isCallersWords = view.title.startsWith("The caller answered") || view.title.startsWith("Told the caller");
   if (isCallersWords && !hearsCaller) return { ...own, result: HIDDEN };
   if (data?.judgement === "THEFT") return { ...own, reason: isHome ? own.reason : HIDDEN, result: hideOtherAccounts(me, own.result) };

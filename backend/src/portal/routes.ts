@@ -5,7 +5,7 @@ import { BANK_IDS } from "../city/banks.ts";
 import { pool } from "../db/pool.ts";
 import { endSession, signIn, signUp, startSession, whoIs } from "./accounts.ts";
 import { approveOfficer, listBanks, overview, setSuspended } from "./admin.ts";
-import { listCases, listFreezes, oneCase, pickRun } from "./cases.ts";
+import { correctCase, listCases, listFreezes, oneCase, pickRun } from "./cases.ts";
 import { PortalError } from "./errors.ts";
 import { addNotice, changeNotice, listAnswers, listDocuments, listNotices, openDocument, removeNotice } from "./library.ts";
 import type { Me } from "./types.ts";
@@ -21,6 +21,11 @@ const signUpBody = z.object({
   bank: z.enum(BANK_IDS, "Choose your bank."),
 });
 const noticeBody = z.object({ title: z.string().trim().min(1, "Give the notice a title.").max(150), text: z.string().trim().min(1, "Write the notice.").max(4000) });
+const correctionBody = z.object({
+  about: z.enum(["THEFT", "ACCOUNT", "RELEASE"], "Choose the decision that was wrong."),
+  account: z.string().max(30).optional(),
+  reason: z.string().trim().min(10, "Explain in a sentence why it was wrong, so that we can learn from it.").max(1000),
+});
 const runQuery = z.object({ run: z.string().optional() });
 const idParam = z.object({ id: z.coerce.number().int().positive() });
 
@@ -64,6 +69,7 @@ export async function portal(server: FastifyInstance): Promise<void> {
   });
   server.get("/cases", async (request) => ({ items: await listCases(await active(request), await runOf(request)) }));
   server.get("/cases/:id", async (request) => oneCase(await active(request), read(idParam, request.params).id));
+  server.post("/cases/:id/corrections", async (request, reply) => reply.code(201).send(await correctCase(await officer(request), read(idParam, request.params).id, read(correctionBody, request.body))));
   server.get("/freezes", async (request) => ({ items: await listFreezes(await active(request), await runOf(request)) }));
   server.get("/answers", async (request) => ({ items: await listAnswers(await active(request), await runOf(request)) }));
 

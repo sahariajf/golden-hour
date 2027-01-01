@@ -38,9 +38,11 @@ export interface Known {
   honest: ReadonlySet<string>;
   /** Stolen money that is already frozen, by account. */
   locks: ReadonlyMap<string, Lock[]>;
+  /** Stolen money of other cases that came into the same accounts. */
+  others: ReadonlyMap<string, Arrival[]>;
 }
 
-const NOTHING_KNOWN: Known = { honest: new Set(), locks: new Map() };
+const NOTHING_KNOWN: Known = { honest: new Set(), locks: new Map(), others: new Map() };
 const MAX_ROUNDS = 12;
 
 /**
@@ -73,13 +75,14 @@ export async function traceMoney(source: TransferSource, stolenRefs: string[], k
 
 async function followAccount(source: TransferSource, arrivals: TrailStep[], trail: Map<string, TrailStep>, known: Known): Promise<TracedAccount> {
   const { to, toBank } = arrivals[0]!;
-  const since = arrivals.map((step) => step.at).sort((a, b) => Date.parse(a) - Date.parse(b))[0];
+  const others = known.others.get(to) ?? [];
+  const since = [...arrivals, ...others].map((item) => item.at).sort((a, b) => Date.parse(a) - Date.parse(b))[0];
   const asArrivals = arrivals.map((step) => ({ ref: step.ref, at: step.at, amount: step.stolenAmount }));
   if (known.honest.has(to)) {
     const received = asArrivals.reduce((sum, arrival) => sum + arrival.amount, 0);
     return { accountId: to, bank: toBank, received, remaining: received, arrivals: asArrivals };
   }
-  const ledger = followThroughAccount(asArrivals, await source.accountTransfers(to, since), known.locks.get(to));
+  const ledger = followThroughAccount(asArrivals, await source.accountTransfers(to, since), known.locks.get(to), others);
   await Promise.all(
     ledger.out.map(async ({ transfer, amount }) => {
       // An unconnected bank hides the receiver in its list, but the transfer itself names it.

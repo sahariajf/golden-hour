@@ -3,6 +3,7 @@ import { startAction } from "../actions/send.ts";
 import { judgeTheft, type TheftJudgement } from "../ai/judge.ts";
 import { writeToCaller } from "../ai/write.ts";
 import type { Account, AccountTransfer, Transfer } from "../city/types.ts";
+import { correctionsFor } from "../corrections/store.ts";
 import { pool } from "../db/pool.ts";
 import { accountFacts, type AccountFacts } from "../facts/account-facts.ts";
 import { recordStep } from "../records/steps.ts";
@@ -10,11 +11,12 @@ import { missingEvidence, rulesInForce } from "../rules/choose.ts";
 import { libraryOfRun, type RunLibrary } from "../rules/library.ts";
 import { cityDay } from "../runs/clock.ts";
 import type { RunContext } from "../runs/context.ts";
-import type { Lock } from "../trace/ledger.ts";
+import type { Arrival, Lock } from "../trace/ledger.ts";
 import { traceMoney, type Trace, type TracedAccount } from "../trace/tracer.ts";
 import { actionsOf, answersOf, HOLDS_MONEY, isAnswerComing, isWaiting, wasAsked, type CaseFile } from "./case-file.ts";
+import { recordUses } from "./corrections.ts";
 import { closeCase, closingMinutes, latestClosing, type Outcome } from "./close.ts";
-import { confirmFreezes, freezeAccount, frozenAmount, type FreezeContext } from "./freeze.ts";
+import { confirmFreezes, freezeAccount, frozenAmount, releaseWrongFreezes, type FreezeContext } from "./freeze.ts";
 import { findTransfer, readMessage } from "./read-message.ts";
 import { advanceAt } from "./wake.ts";
 
@@ -35,7 +37,7 @@ export async function advanceTheft(run: RunContext, file: CaseFile): Promise<voi
   const stolen = (await Promise.all(file.theft_refs.map((ref) => findTransfer(run, ref)))).filter((transfer) => transfer !== null);
   const known = file.judgement as TheftJudgement | null;
   const honest = new Set(known?.accounts.filter((account) => account.role === "HONEST").map((account) => account.account));
-  const trace = await traceMoney(run.city, file.theft_refs, { honest, locks: locksOf(file) });
+  const trace = await traceMoney(run.city, file.theft_refs, { honest, locks: locksOf(file), others: await otherStolenMoney(file) });
   await saveTrace(run, file, trace);
 
   const own = new Set([...file.messages.flatMap((message) => message.customer.accounts), ...stolen.map((transfer) => transfer.from_account)]);
@@ -47,6 +49,7 @@ export async function advanceTheft(run: RunContext, file: CaseFile): Promise<voi
   const records = await lookUp(run, trace, own);
   await saveOwners(file, records);
   const judgement = await judgeIfChanged(context, trace, holding, records);
+  if (await releaseWrongFreezes(context, trace.accounts, judgement)) return lookAgain(run, file);
   if (judgement.theft === "NO") {
     // Nobody's money is at risk now, so we can wait for the caller's side of the story.
     if (isAnswerComing(file, "HOW_IT_HAPPENED") && run.clock.minutesLeft() > closingMinutes(run)) return lookAgain(run, file);
@@ -117,6 +120,19 @@ function locksOf(file: CaseFile): Map<string, Lock[]> {
   return locks;
 }
 
+/** Stolen money of other victims in the same accounts. Without it, we would count what left the account twice. */
+async function otherStolenMoney(file: CaseFile): Promise<Map<string, Arrival[]>> {
+  const { rows } = await pool.query<{ account: string; ref: string; at: string; amount: number }>(
+    `SELECT t->>'to' AS account, t->>'ref' AS ref, t->>'at' AS at, (t->>'stolenAmount')::float AS amount
+     FROM cases c, jsonb_array_elements(c.trace->'trail') t
+     WHERE c.run_id = $1 AND c.id <> $2 AND c.kind = 'THEFT' AND c.judgement->>'theft' = 'YES' AND NOT c.theft_refs && $3`,
+    [file.run_id, file.id, file.theft_refs],
+  );
+  const others = new Map<string, Arrival[]>();
+  for (const { account, ...arrival } of rows) others.set(account, [...(others.get(account) ?? []), arrival]);
+  return others;
+}
+
 async function saveTrace(run: RunContext, file: CaseFile, trace: Trace): Promise<void> {
   const changed = JSON.stringify(file.trace?.trail.map((step) => [step.ref, step.stolenAmount])) !== JSON.stringify(trace.trail.map((step) => [step.ref, step.stolenAmount]));
   file.trace = trace;
@@ -166,7 +182,11 @@ async function judgeIfChanged(context: FreezeContext, trace: Trace, holding: Tra
   const { run, file, library, stolen } = context;
   const known = file.judgement as TheftJudgement | null;
   const unsure = new Set(known?.accounts.filter((account) => account.role === "UNSURE").map((account) => account.account));
+  const banks = [...new Set([...file.messages.map((message) => message.bank), ...trace.accounts.map((account) => account.bank), ...stolen.map((transfer) => transfer.from_bank)])];
+  const corrections = await correctionsFor(file.id, banks, ["THEFT", "ACCOUNT"]);
   const facts = JSON.stringify([
+    // An officer corrected this very case, so we think again.
+    corrections.filter((item) => item.is_this_case).map((item) => item.id),
     file.messages.map((message) => message.message_id),
     // A police report is a paper for the bank. It changes nothing about who is involved.
     file.evidence.filter((item) => item.info !== "POLICE_REPORT").map((item) => item.evidence_id),
@@ -188,6 +208,7 @@ async function judgeIfChanged(context: FreezeContext, trace: Trace, holding: Tra
       stolen_transfers: stolen.map(({ ref, at, amount, memo, from_account, to_account }) => ({ ref, at, amount, memo, from_account, to_account })),
       accounts_holding_the_money: holding.map(factsOf),
       accounts_it_passed_through: trace.accounts.filter((account) => account.remaining === 0 && !victimIds.has(account.accountId)).slice(0, 5).map(factsOf),
+      officer_corrections: corrections,
     },
     { runId: run.runId, caseId: file.id },
   );
@@ -206,6 +227,7 @@ async function judgeIfChanged(context: FreezeContext, trace: Trace, holding: Tra
     unsure: judgement.unsure,
     data: { judgement: "THEFT", ...judgement },
   });
+  await recordUses(run, file, corrections, judgement.used_corrections);
   await linkCases(run, file, judgement);
   return judgement;
 }

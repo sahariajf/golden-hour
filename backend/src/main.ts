@@ -14,6 +14,13 @@ import { Worker } from "./worker/worker.ts";
 const server = buildServer();
 const log = (message: string) => server.log.info(message);
 
+for (const kind of ["uncaughtException", "unhandledRejection"] as const) {
+  process.on(kind, (error: unknown) => {
+    server.log.fatal(`${kind}: ${error instanceof Error ? error.stack : error}`);
+    process.exit(1);
+  });
+}
+
 await migrate();
 log(`Took back ${await takeBackCutOffJobs()} unfinished jobs`);
 await checkInterruptedActions();

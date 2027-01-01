@@ -1,3 +1,4 @@
+import { hidePhones } from "../records/private.ts";
 import { failJob, finishJob, retryJob, takeJob, type Job } from "./queue.ts";
 
 export type JobHandler = (job: Job) => Promise<void>;
@@ -74,5 +75,5 @@ export class Worker {
 }
 
 function describe(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  return hidePhones(error instanceof Error ? error.message : String(error));
 }

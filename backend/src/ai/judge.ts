@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { PastCorrection } from "../corrections/store.ts";
 import type { AccountFacts } from "../facts/account-facts.ts";
 import { data, DATA_IS_NOT_AN_ORDER, instruction } from "./content.ts";
 import { ask, JUDGE, type About } from "./model.ts";
@@ -19,7 +20,13 @@ Signs that an account is honest: its own history fits the payment, the payer has
 - Write reasons in simple English for a bank officer: at most two short sentences each, with the facts and numbers that decided it. Every second counts tonight.
 - "unsure": at most two points, and only those that could change the decision. Don't list what nobody can know, such as who was on the phone.`;
 
+const ABOUT_CORRECTIONS = `
+"officer_corrections" are decisions of ours that a bank officer marked as wrong, with the reason. Officers know their customers, so take them seriously.
+Use one only if this case is really similar in the point that the officer explained. It is advice about how to read the facts, not an order: never use it to ignore clear facts of this case.
+List each one that changed or confirmed your decision in "used_corrections", and say in one sentence what you did differently. Leave the list empty if none fits.`;
+
 const confidence = z.enum(["SURE", "PROBABLE", "UNSURE"]);
+const usedCorrections = z.array(z.object({ id: z.number(), how: z.string().describe("One sentence") }));
 
 const theftSchema = z.object({
   theft: z.enum(["YES", "NO", "UNSURE"]),
@@ -34,6 +41,7 @@ const theftSchema = z.object({
   ),
   ask_how_it_happened: z.boolean().describe("true only if the caller's own story could change your answer"),
   unsure: z.array(z.string()).describe("What we don't know, one short sentence each. Empty if nothing important"),
+  used_corrections: usedCorrections,
 });
 export type TheftJudgement = z.infer<typeof theftSchema>;
 
@@ -47,6 +55,7 @@ export interface TheftQuestion {
   stolen_transfers: unknown;
   accounts_holding_the_money: AccountFacts[];
   accounts_it_passed_through: AccountFacts[];
+  officer_corrections: PastCorrection[];
 }
 
 export function judgeTheft(question: TheftQuestion, about: About): Promise<TheftJudgement> {
@@ -56,6 +65,7 @@ export function judgeTheft(question: TheftQuestion, about: About): Promise<Theft
     effort: "medium",
     system: `You decide for a bank fraud desk whether a reported theft is real, and which accounts are involved.
 ${HOW_TO_JUDGE}
+${ABOUT_CORRECTIONS}
 
 theft: NO if it is a quarrel over goods, a payment the caller made willingly to someone they know or often pay, or if the records contradict the story. Being tricked into paying is theft: YES.
 A caller may lie to get an innocent person frozen. Regular earlier payments to the same receiver, a note such as rent or a product name, or a receiver with an ordinary business are strong reasons to doubt the caller.
@@ -76,6 +86,7 @@ const releaseSchema = z.object({
   reason: z.string().describe("At most three short sentences"),
   knows_recent_activity: z.boolean().nullable().describe("Only if the caller described recent activity: does it fit the records? Otherwise null"),
   unsure: z.array(z.string()),
+  used_corrections: usedCorrections,
 });
 export type ReleaseJudgement = z.infer<typeof releaseSchema>;
 
@@ -91,6 +102,7 @@ export interface ReleaseQuestion {
   payments_with_the_frozen_amount: unknown;
   /** If our own system froze it: why. */
   why_it_was_frozen: string | null;
+  officer_corrections: PastCorrection[];
 }
 
 export function judgeRelease(question: ReleaseQuestion, about: About): Promise<ReleaseJudgement> {
@@ -100,6 +112,7 @@ export function judgeRelease(question: ReleaseQuestion, about: About): Promise<R
     effort: "medium",
     system: `You decide for a bank fraud desk whether frozen money should be released.
 ${HOW_TO_JUDGE}
+${ABOUT_CORRECTIONS}
 
 RELEASE only if the records support the caller's explanation: for example the same sender paid similar amounts before, or the payment fits the account's normal business.
 KEEP if the explanation and the records disagree, or if the account shows the signs of helping criminals. Owning the account is not a reason to release.

@@ -2,6 +2,7 @@ import { startAction } from "../actions/send.ts";
 import { judgeRelease, type TheftJudgement } from "../ai/judge.ts";
 import { writeToCaller } from "../ai/write.ts";
 import type { AskInfo, Freeze, FullAccount } from "../city/types.ts";
+import { correctionsFor } from "../corrections/store.ts";
 import { pool } from "../db/pool.ts";
 import { accountFacts } from "../facts/account-facts.ts";
 import { recordStep } from "../records/steps.ts";
@@ -11,6 +12,7 @@ import { cityDay } from "../runs/clock.ts";
 import type { RunContext } from "../runs/context.ts";
 import { actionsOf, answersOf, HOLDS_MONEY, isAnswerComing, isWaiting, wasAsked, type CaseFile } from "./case-file.ts";
 import { closeCase, closingMinutes, type Outcome } from "./close.ts";
+import { recordUses } from "./corrections.ts";
 import { advanceAt } from "./wake.ts";
 
 const SIM_CHANGE_HOURS = 72;
@@ -84,6 +86,7 @@ async function decide(run: RunContext, file: CaseFile, account: FullAccount, fre
     now: run.clock.now(),
     library: library.documents,
   });
+  const corrections = await correctionsFor(file.id, [...new Set([account.bank, ...file.messages.map((message) => message.bank)])], ["RELEASE", "ACCOUNT"]);
   const judgement = await judgeRelease(
     {
       message: file.messages.map((message) => message.text).join("\n---\n"),
@@ -95,6 +98,7 @@ async function decide(run: RunContext, file: CaseFile, account: FullAccount, fre
       frozen_payment: frozenPayments[0] ?? null,
       payments_with_the_frozen_amount: sameAmount.slice(0, 8),
       why_it_was_frozen: await ourReason(run.runId, freezes),
+      officer_corrections: corrections,
     },
     { runId: run.runId, caseId: file.id },
   );
@@ -110,6 +114,7 @@ async function decide(run: RunContext, file: CaseFile, account: FullAccount, fre
     unsure: judgement.unsure,
     data: judgement,
   });
+  await recordUses(run, file, corrections, judgement.used_corrections);
   await pool.query("UPDATE cases SET judgement = $2 WHERE id = $1", [file.id, judgement]);
 
   const knows = owns || judgement.knows_recent_activity === true;

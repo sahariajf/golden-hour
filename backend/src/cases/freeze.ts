@@ -1,4 +1,5 @@
 import { startAction } from "../actions/send.ts";
+import type { TheftJudgement } from "../ai/judge.ts";
 import type { Account, AskInfo, Transfer } from "../city/types.ts";
 import { channelAt, missingEvidence, rulesInForce, type RuleInForce } from "../rules/choose.ts";
 import type { RunLibrary } from "../rules/library.ts";
@@ -160,6 +161,29 @@ async function renewIfEnding(context: FreezeContext, freeze: FreezeRow, arrivals
     evidence,
   });
   return true;
+}
+
+/** We changed our mind about an account or the whole theft: a wrong freeze hurts someone, so we lift it at once. */
+export async function releaseWrongFreezes({ run, file, library }: FreezeContext, traced: TracedAccount[], judgement: TheftJudgement): Promise<boolean> {
+  const honest = new Set(judgement.accounts.filter((account) => account.role === "HONEST").map((account) => account.account));
+  let waiting = false;
+  for (const freeze of file.freezes.filter((item) => HOLDS_MONEY.includes(item.status) && (judgement.theft === "NO" || honest.has(item.account_id)))) {
+    const before = actionsOf(file, "RELEASE_FREEZE").filter((action) => action.request.freeze_id === freeze.freeze_id);
+    if (before.some(isWaiting)) waiting = true;
+    if (before.some((action) => action.status !== "FAILED")) continue;
+    const rule = rulesInForce(library.documents, freeze.bank, "RELEASE", cityDay(run.clock.now()), library.withdrawn)[0];
+    const arrivals = traced.find((account) => account.accountId === freeze.account_id)?.arrivals.map((arrival) => arrival.ref) ?? [];
+    const evidence = [freeze.account_id, ...arrivals, ...file.evidence.slice(0, 1).map((item) => item.evidence_id)];
+    const reason = judgement.accounts.find((account) => account.account === freeze.account_id && account.role === "HONEST")?.reason ?? judgement.theft_reason;
+    await startAction(run, file, { type: "RELEASE_FREEZE", freeze_id: freeze.freeze_id, reason, evidence }, {
+      title: `Asked ${freeze.bank} to lift our own freeze of ${freeze.amount} Tk on ${freeze.account_id}`,
+      reason: `We changed our decision. ${reason}`,
+      documents: rule ? [rule.documentId] : [],
+      evidence,
+    });
+    waiting = true;
+  }
+  return waiting;
 }
 
 /** Asks for what a rule needs, each thing once. Returns whether something is still on its way. */

@@ -1,4 +1,4 @@
-import { applyResult, checkAction, receiveResult, saveEvidence } from "../actions/results.ts";
+import { applyResult, checkAction, learnFreezeTime, receiveResult, saveEvidence } from "../actions/results.ts";
 import { assignMessage } from "../cases/assign.ts";
 import { loadCase, type MessageRow } from "../cases/case-file.ts";
 import { refuseOther } from "../cases/other.ts";
@@ -69,8 +69,10 @@ async function seeTransfer(event: EventOf<"TRANSFER_SEEN">, runId: number): Prom
 }
 
 async function loseFreeze(event: EventOf<"FREEZE_LAPSED">, runId: number): Promise<void> {
-  const { rows } = await pool.query<{ case_id: number }>("UPDATE freezes SET status = 'LAPSED' WHERE run_id = $1 AND freeze_id = $2 RETURNING case_id", [runId, event.freeze_id]);
+  const { rows } = await pool.query<{ case_id: number; basis: string; started_at: Date | null; renewed_at: Date | null }>("UPDATE freezes SET status = 'LAPSED' WHERE run_id = $1 AND freeze_id = $2 RETURNING case_id, basis, started_at, renewed_at", [runId, event.freeze_id]);
   if (!rows[0]) return;
+  const since = rows[0].renewed_at ?? rows[0].started_at;
+  if (since) await learnFreezeTime(rows[0].basis, since, new Date(event.at));
   await recordStep({ runId, caseId: rows[0].case_id, cityTime: event.at, kind: "EVENT", title: `The temporary freeze of ${event.amount} Tk on ${event.account_id} ended`, reason: "Nobody confirmed it in time." });
   await advanceSoon(runId, rows[0].case_id);
 }

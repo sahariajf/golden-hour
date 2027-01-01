@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { CityEvent } from "../city/types.ts";
 import { config } from "../config.ts";
 import { portal } from "../portal/routes.ts";
+import { hidePhones } from "../records/private.ts";
 import { saveEvent } from "./store.ts";
 
 const eventShape = z.looseObject({
@@ -13,8 +14,11 @@ const eventShape = z.looseObject({
   at: z.string().min(1),
 });
 
+/** Every log line goes through here, so no phone number can reach the logs. */
+const privateLog = { write: (line: string) => void process.stdout.write(hidePhones(line)) };
+
 export function buildServer(): FastifyInstance {
-  const server = Fastify({ logger: { level: "info", redact: ["req.headers.authorization"] }, disableRequestLogging: true });
+  const server = Fastify({ logger: { level: "info", redact: ["req.headers.authorization", "req.headers.cookie"], stream: privateLog }, disableRequestLogging: true });
 
   server.get("/health", async () => ({ status: "ok" }));
 

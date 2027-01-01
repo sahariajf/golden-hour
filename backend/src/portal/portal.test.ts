@@ -106,6 +106,33 @@ test("in a shared case, each bank sees its own secrets only", options, async () 
   check("Rule: a trace is needed", { bcb: true, neon: true, doel: true, admin: true });
 });
 
+test("an officer corrects only decisions about their own bank, and other banks don't read it", options, async () => {
+  const correct = (who: string, body: object) => call(who, "POST", "/cases/1/corrections", body);
+  const reason = "NB-9 is the shop of our oldest customer, secret note";
+  assert.equal((await correct("sky", { about: "THEFT", reason })).status, 404);
+  assert.equal((await correct("doel", { about: "ACCOUNT", account: "NB-9", reason })).status, 400);
+  assert.equal((await correct("doel", { about: "THEFT", reason })).status, 400);
+  assert.equal((await correct("neon", { about: "ACCOUNT", account: "NB-9", reason: "wrong" })).status, 400);
+  assert.equal((await correct("admin", { about: "THEFT", reason })).status, 403);
+
+  const made = await correct("neon", { about: "ACCOUNT", account: "NB-9", reason });
+  assert.equal(made.status, 201);
+  assert.match(made.body.corrections[0].weDecided, /involved \(sure\): neon secret/);
+  const see = async (who: string) => (await call(who, "GET", "/cases/1")).text.includes("secret note");
+  assert.deepEqual([await see("neon"), await see("admin"), await see("bcb"), await see("doel")], [true, true, false, false]);
+
+  const { correctionsFor, saveUses } = await import("../corrections/store.ts");
+  assert.equal((await correctionsFor(99, ["DOEL", "BCB"], ["ACCOUNT"])).length, 0, "a bank can't teach us about another bank's cases");
+  const given = await correctionsFor(99, ["NEON"], ["ACCOUNT"]);
+  assert.equal(given[0]?.officer_says, reason);
+  assert.equal((await saveUses(1, given, [{ id: 12345, how: "made up by the AI" }])).length, 0);
+});
+
+test("what each officer can mark as wrong", options, async () => {
+  const decisions = async (who: string) => (await call(who, "GET", "/cases/1")).body.decisions.map((item: { about: string; account: string | null }) => item.account ?? item.about);
+  assert.deepEqual([await decisions("bcb"), await decisions("neon"), await decisions("doel"), await decisions("admin")], [["THEFT"], ["NB-9"], ["DW-5"], []]);
+});
+
 test("a suspended bank is out at once, and back after it is restored", options, async () => {
   await call("admin", "POST", "/admin/banks/NEON/suspend");
   const locked = await call("neon", "GET", "/cases");

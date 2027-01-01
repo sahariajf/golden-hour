@@ -127,13 +127,31 @@ async function saveFreeze(run: RunContext, action: ActionRow, result: ActionResu
   const { account_id, amount, basis } = action.request;
   const { documents } = await libraryOfRun(run.runId);
   const rule = documents.flatMap((document) => document.reading.rules).find((item) => item.cite === basis && item.freeze_kind === "TEMPORARY");
-  const endsAt = result.kind === "TEMPORARY" && rule?.duration_minutes ? new Date(run.clock.now().getTime() + rule.duration_minutes * 60_000) : null;
+  const startedAt = action.ready_at ?? run.clock.now();
+  const minutes = result.kind === "TEMPORARY" && rule?.duration_minutes ? await realMinutes(basis, rule.duration_minutes) : null;
+  const endsAt = minutes ? new Date(startedAt.getTime() + minutes * 60_000) : null;
   const bank = (await run.city.account(account_id)).bank;
   await pool.query(
     `INSERT INTO freezes (run_id, freeze_id, case_id, account_id, bank, amount, kind, status, basis, ends_at, started_at)
      VALUES ($1, $2, $3, $4, $5, $6, $7, 'ACTIVE', $8, $9, $10)
      ON CONFLICT (run_id, freeze_id) DO UPDATE SET status = 'ACTIVE', renewed_at = excluded.started_at, ends_at = excluded.ends_at, basis = excluded.basis`,
-    [run.runId, result.freeze_id, action.case_id, account_id, bank, amount, result.kind, basis, endsAt, run.clock.now()],
+    [run.runId, result.freeze_id, action.case_id, account_id, bank, amount, result.kind, basis, endsAt, startedAt],
+  );
+}
+
+/** The time in the document, unless a bank has ended such a freeze earlier. Then we believe the bank. */
+async function realMinutes(basis: string, documented: number): Promise<number> {
+  const { rows } = await pool.query<{ minutes: string }>("SELECT minutes FROM learned_freeze_times WHERE basis = $1", [basis]);
+  return Math.min(documented, rows[0] ? Number(rows[0].minutes) : documented);
+}
+
+/** A temporary freeze ended by itself. How long it really lasted helps us with the next one. */
+export async function learnFreezeTime(basis: string, from: Date, until: Date): Promise<void> {
+  const minutes = (until.getTime() - from.getTime()) / 60_000;
+  if (minutes < 1) return;
+  await pool.query(
+    "INSERT INTO learned_freeze_times (basis, minutes) VALUES ($1, $2) ON CONFLICT (basis) DO UPDATE SET minutes = least(learned_freeze_times.minutes, excluded.minutes), learned_at = now()",
+    [basis, minutes.toFixed(2)],
   );
 }
 

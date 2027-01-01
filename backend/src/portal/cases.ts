@@ -7,7 +7,8 @@ import type { CityClock } from "../runs/clock.ts";
 import { runContext } from "../runs/context.ts";
 import type { Trace } from "../trace/tracer.ts";
 import { notFound } from "./errors.ts";
-import { banksOfCase, doubtsFor, seesAccount, stepFor, type CaseParts, type StepRow } from "./privacy.ts";
+import { addCorrection, correctionsOf, type NewCorrection } from "./corrections.ts";
+import { banksOfCase, doubtsFor, homeBanks, seesAccount, stepFor, type CaseParts, type StepRow } from "./privacy.ts";
 import type { CaseDetail, CaseSummary, FreezeView, Me } from "./types.ts";
 
 /** A temporary freeze with less time than this needs attention. */
@@ -21,6 +22,7 @@ interface CaseRow {
   run_status: string;
   kind: CaseSummary["kind"];
   title: string;
+  summary: string | null;
   outcome: string | null;
   closed_at: Date | null;
   trace: Trace | null;
@@ -38,7 +40,7 @@ interface CaseRow {
 }
 
 const CASES = `
-  SELECT c.id, c.run_id, c.city_case_id AS label, r.city_run_id AS run_label, r.status AS run_status, c.kind, c.title, c.outcome, c.closed_at,
+  SELECT c.id, c.run_id, c.city_case_id AS label, r.city_run_id AS run_label, r.status AS run_status, c.kind, c.title, c.summary, c.outcome, c.closed_at,
          c.trace, c.judgement, c.account_id, c.owners, c.message_to_caller, c.report_to_bank,
          (SELECT coalesce(array_agg(DISTINCT m.bank), '{}') FROM messages m WHERE m.case_id = c.id) AS message_banks,
          (SELECT coalesce(json_agg(f), '[]') FROM freezes f WHERE f.case_id = c.id) AS freezes,
@@ -60,11 +62,22 @@ export async function listCases(me: Me, runId: number | undefined): Promise<Case
   return rows.filter((row) => seesCase(me, row)).map((row) => summarise(me, row, clock));
 }
 
-export async function oneCase(me: Me, id: number): Promise<CaseDetail> {
+/** The same answer for "not there" and "not yours", so that nobody can find out which cases exist. */
+async function findCase(me: Me, id: number): Promise<CaseRow> {
   const row = (await pool.query<CaseRow>(`${CASES} WHERE c.id = $1`, [id])).rows[0];
-  // The same answer for "not there" and "not yours", so that nobody can find out which cases exist.
   if (!row || !seesCase(me, row)) throw notFound();
-  const [steps, messages, links, clock] = await Promise.all([
+  return row;
+}
+
+export async function correctCase(me: Me, id: number, input: NewCorrection): Promise<CaseDetail> {
+  const row = await findCase(me, id);
+  await addCorrection(me, { ...row, parts: partsOf(row) }, input);
+  return oneCase(me, id);
+}
+
+export async function oneCase(me: Me, id: number): Promise<CaseDetail> {
+  const row = await findCase(me, id);
+  const [steps, messages, links, clock, corrections] = await Promise.all([
     pool.query<StepRow>(
       `SELECT id, message_id, city_time AS "cityTime", created_at AS "realTime", kind, title, reason, result, documents, evidence, unsure, data FROM steps WHERE case_id = $1 ORDER BY id`,
       [id],
@@ -75,6 +88,7 @@ export async function oneCase(me: Me, id: number): Promise<CaseDetail> {
     ),
     pool.query<CaseRow & { reason: string }>(`SELECT x.*, l.reason FROM case_links l JOIN (${CASES}) x ON x.id = l.other_id WHERE l.case_id = $1 ORDER BY x.id`, [id]),
     clockOf(row),
+    correctionsOf(me, id),
   ]);
   const hearsCaller = me.role === "ADMIN" || row.message_banks.includes(me.bank!);
   return {
@@ -90,7 +104,19 @@ export async function oneCase(me: Me, id: number): Promise<CaseDetail> {
     linkedCases: links.rows.filter((link) => seesCase(me, link)).map(({ id: otherId, label, reason }) => ({ id: otherId, label, reason })),
     messageToCaller: hearsCaller ? row.message_to_caller : null,
     reportToBank: hearsCaller ? row.report_to_bank : null,
+    decisions: decisionsFor(me, row),
+    ...corrections,
   };
+}
+
+/** What this officer can mark as wrong: decisions about their own customers and accounts. The admin corrects nothing. */
+function decisionsFor(me: Me, row: CaseRow): CaseDetail["decisions"] {
+  const judgement = row.judgement;
+  if (!judgement || me.role === "ADMIN") return [];
+  if ("decision" in judgement) return row.account_id && seesAccount(me, row.account_id) ? [{ about: "RELEASE", account: null, text: `${judgement.decision === "RELEASE" ? "Lift" : "Keep"} the freeze on ${row.account_id}` }] : [];
+  const theft = homeBanks(partsOf(row)).has(me.bank!) ? [{ about: "THEFT" as const, account: null, text: judgement.theft === "YES" ? "This is a theft" : judgement.theft === "NO" ? "This is not a theft" : "Not sure if this is a theft" }] : [];
+  const accounts = judgement.accounts.filter((account) => seesAccount(me, account.account)).map((account) => ({ about: "ACCOUNT" as const, account: account.account, text: `${account.account} is ${account.role.toLowerCase()}` }));
+  return [...theft, ...accounts];
 }
 
 /** Freezes that our system made, on accounts of this bank. */

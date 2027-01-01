@@ -55,7 +55,33 @@ export interface FreezeView {
   minutesLeft: number | null;
 }
 
+export interface CorrectionView {
+  id: number;
+  about: "THEFT" | "ACCOUNT" | "RELEASE";
+  account: string | null;
+  weDecided: string;
+  reason: string;
+  by: string;
+  bank: string;
+  at: string;
+}
+
+export interface UsedCorrectionView {
+  id: number;
+  bank: string;
+  reason: string;
+  how: string;
+  fromCaseId: number;
+  fromCaseLabel: string;
+  fromRunLabel: string;
+}
+
 export interface CaseDetail extends CaseSummary {
+  /** The decisions that this person can mark as wrong. */
+  decisions: { about: CorrectionView["about"]; account: string | null; text: string }[];
+  corrections: CorrectionView[];
+  /** Corrections of earlier cases that helped with this one. */
+  usedCorrections: UsedCorrectionView[];
   steps: StepView[];
   accounts: { id: string; bank: BankId | "CASH"; owner: string | null; isVictim: boolean; remaining: number; frozen: number }[];
   transfers: { ref: string; at: string; from: string; to: string; amount: number }[];

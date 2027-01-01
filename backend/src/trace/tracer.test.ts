@@ -95,13 +95,21 @@ test("always follows cash, however small", async () => {
 
 test("doesn't follow what an honest account pays", async () => {
   const city = cityWith([pay("T1", 1, "V", "Shop", 5_000), pay("T2", 2, "Shop", "Supplier", 5_000)]);
-  assert.deepEqual(remaining(await traceMoney(city, ["T1"], { honest: new Set(["Shop"]), locks: new Map() })), { Shop: 5_000 });
+  assert.deepEqual(remaining(await traceMoney(city, ["T1"], { honest: new Set(["Shop"]), locks: new Map(), others: new Map() })), { Shop: 5_000 });
 });
 
 test("frozen money can't leave, so later withdrawals are the account's own money", async () => {
   const city = cityWith([pay("T1", 1, "V", "A", 10_000), pay("T2", 20, "A", "CASH", 4_000)]);
-  const known = { honest: new Set<string>(), locks: new Map([["A", [{ since: at(10), amount: 10_000 }]]]) };
+  const known = { honest: new Set<string>(), locks: new Map([["A", [{ since: at(10), amount: 10_000 }]]]), others: new Map() };
   const trace = await traceMoney(city, ["T1"], known);
   assert.deepEqual(remaining(trace), { A: 10_000 });
   assert.equal(trace.takenAsCash, 0);
+});
+
+test("with two victims in one account, the money that came first leaves first", async () => {
+  const city = cityWith([pay("T1", 1, "V", "A", 10_000), pay("T2", 2, "W", "A", 20_000), pay("T3", 3, "A", "CASH", 15_000)]);
+  const first = await traceMoney(city, ["T1"], { honest: new Set(), locks: new Map(), others: new Map([["A", [{ ref: "T2", at: at(2), amount: 20_000 }]]]) });
+  const second = await traceMoney(city, ["T2"], { honest: new Set(), locks: new Map(), others: new Map([["A", [{ ref: "T1", at: at(1), amount: 10_000 }]]]) });
+  assert.deepEqual([remaining(first), first.takenAsCash], [{ A: 0 }, 10_000]);
+  assert.deepEqual([remaining(second), second.takenAsCash], [{ A: 15_000 }, 5_000]);
 });
