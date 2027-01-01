@@ -11,6 +11,10 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  // On the server, Caddy sends /api to the backend. This does the same while we develop.
+  async rewrites() {
+    return [{ source: "/api/:path*", destination: `${process.env.BACKEND_URL ?? "http://localhost:9000"}/api/:path*` }];
+  },
 };
 
 export default nextConfig;
