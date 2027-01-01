@@ -473,3 +473,32 @@ interface Answer { id: string; at: string; bank: BankId; customerName: string; t
 ```
 
 Please show the two letters on the case page, and the answers as a page or a tab beside the cases. Before submission, delete `lib/fake.ts` and `frontend/docs/`.
+
+---
+
+## 11. Officer corrections (bonus task, +2 marks)
+
+An officer marks a decision as wrong and says why. In a later, similar case the AI uses it and shows it. The backend is ready.
+
+`GET /api/cases/:id` now also gives:
+
+```ts
+type About = "THEFT" | "ACCOUNT" | "RELEASE";
+
+decisions: { about: About; account: string | null; text: string }[];   // what this officer may mark as wrong. Empty for the admin
+corrections: { id: number; about: About; account: string | null; weDecided: string; reason: string; by: string; bank: BankId; at: string }[];
+usedCorrections: { id: number; bank: BankId; reason: string; how: string; fromCaseId: number; fromCaseLabel: string; fromRunLabel: string }[];
+```
+
+`POST /api/cases/:id/corrections` with `{ about, account?, reason }` answers the new `CaseDetail`. The reason needs at least 10 characters. Errors come as `{ error, message }`; show `message`.
+
+On the case page, in the "Why" panel:
+
+1. A button **"This decision is wrong"**, only if `decisions` is not empty. It opens a dialog:
+   - choose one of `decisions` (show `text`)
+   - a text field "Why is it wrong?" with the hint "Write what you know and we couldn't see. We will use it in similar cases."
+   - button "Save correction"
+2. **Corrections of this case:** `weDecided`, `reason`, `by`, time.
+3. If `usedCorrections` is not empty, a clear box: "An officer's correction helped here", with `how`, `reason`, and a link to the case `fromCaseLabel` in run `fromRunLabel`.
+
+An open case is looked at again at once after a correction, so new steps appear within seconds.
