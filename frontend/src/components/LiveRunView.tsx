@@ -18,7 +18,7 @@ export function LiveRunView() {
   return (
     <>
       <PageTitle title="Live run"><RunMenu /></PageTitle>
-      <p className="max-w-prose text-muted">Choose a message. The clock starts when it arrived, and each step appears at the second it really happened.</p>
+      <p className="max-w-prose text-muted">Choose a message. The clock starts when it arrived, and each step appears at the second it really happened. Everything runs by itself: nobody clicks or approves anything.</p>
       <Loaded query={query} shape="cards">
         {(data) => (
           <>

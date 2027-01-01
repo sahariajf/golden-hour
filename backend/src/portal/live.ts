@@ -1,3 +1,4 @@
+import { bankOfAccount } from "../city/banks.ts";
 import { CityError, startRun } from "../city/client.ts";
 import type { BankId } from "../city/types.ts";
 import { config } from "../config.ts";
@@ -23,6 +24,13 @@ interface Moment {
   ai: { model: string; seconds: number; costUsd: number } | null;
   /** The two moments that matter most in a theft. */
   milestone: "ASKED_BANK" | "FROZEN" | null;
+  /** The kind of action that this step starts or answers. */
+  action: string | null;
+  /** Who is on the other side of an action or an answer. */
+  partner: "CUSTOMER" | "BANK" | null;
+  bank: BankId | null;
+  /** How much this step froze, or less than 0 if it freed money. */
+  frozen: number;
 }
 
 /** Everything that happened after one message, or after all messages of one case. */
@@ -42,7 +50,7 @@ interface Story {
 
 interface RunRow { id: number; label: string; status: string; secondsPerMinute: number | null; cityStart: Date | null; endsAt: Date | null; started: Date | null }
 interface MessageRow { id: string; caseId: number | null; label: string | null; caseTitle: string | null; outcome: string | null; closedAt: Date | null; bank: BankId; name: string; text: string; title: string | null; replied: boolean; received: Date }
-interface StepRow { id: number; caseId: number | null; messageId: string | null; kind: string; title: string; reason: string | null; result: string | null; documents: string[]; evidence: string[]; unsure: string[]; at: Date; action: string | null; answer: string | null }
+interface StepRow { id: number; caseId: number | null; messageId: string | null; kind: string; title: string; reason: string | null; result: string | null; documents: string[]; evidence: string[]; unsure: string[]; at: Date; action: string | null; answer: string | null; renewed: boolean; account: string | null; amount: number | null }
 interface CallRow { id: number; caseId: number | null; messageId: string | null; purpose: string; model: string; seconds: number; costUsd: number; at: Date }
 
 /** One run as it really happened, for showing it live or playing it again. Nothing here is made for the show: it is our records. */
@@ -71,8 +79,9 @@ async function storiesOf(runId: number, since: (moment: Date) => number): Promis
     ),
     pool.query<StepRow>(
       `SELECT s.id, s.case_id AS "caseId", s.message_id AS "messageId", s.kind, s.title, s.reason, s.result, s.documents, s.evidence, s.unsure, s.created_at AS at,
-              a.type AS action, s.data->'result'->>'status' AS answer
-       FROM steps s LEFT JOIN actions a ON a.id = (s.data->>'action')::bigint WHERE s.run_id = $1`,
+              a.type AS action, s.data->'result'->>'status' AS answer, coalesce((s.data->'result'->>'renewed')::boolean, false) AS renewed,
+              coalesce(a.request->>'account_id', f.account_id) AS account, coalesce((a.request->>'amount')::float, f.amount::float) AS amount
+       FROM steps s LEFT JOIN actions a ON a.id = (s.data->>'action')::bigint LEFT JOIN freezes f ON f.run_id = s.run_id AND f.freeze_id = a.request->>'freeze_id' WHERE s.run_id = $1`,
       [runId],
     ),
     pool.query<CallRow>(
@@ -96,8 +105,14 @@ async function storiesOf(runId: number, since: (moment: Date) => number): Promis
   }
   const find = (caseId: number | null, messageId: string | null) => stories.get(caseId === null ? (storyOfMessage.get(messageId ?? "") ?? "") : `case-${caseId}`);
 
-  for (const { caseId, messageId, at, action, answer, ...step } of steps.rows) {
-    find(caseId, messageId)?.moments.push({ ...step, id: `step-${step.id}`, at: since(at), ai: null, milestone: milestoneOf(step.kind, action, answer) });
+  for (const row of steps.rows) {
+    const { id, kind, title, reason, result, documents, evidence, unsure } = row;
+    // The step that says what the AI understood from a message.
+    const action = kind === "EVENT" && row.messageId ? "READ" : row.action;
+    find(row.caseId, row.messageId)?.moments.push({
+      id: `step-${id}`, at: since(row.at), kind, title, reason, result, documents, evidence, unsure, ai: null, action,
+      milestone: milestoneOf(kind, action, row.answer), partner: partnerOf(row), bank: (row.account && bankOfAccount(row.account)) || null, frozen: frozenBy(row),
+    });
   }
   for (const call of calls.rows) {
     const { model, seconds, costUsd } = call;
@@ -112,11 +127,23 @@ async function storiesOf(runId: number, since: (moment: Date) => number): Promis
   return [...stories.values()];
 }
 
-const EMPTY = { reason: null, result: null, documents: [], evidence: [], unsure: [], ai: null, milestone: null };
+const EMPTY = { reason: null, result: null, documents: [], evidence: [], unsure: [], ai: null, milestone: null, action: null, partner: null, bank: null, frozen: 0 };
 
 function milestoneOf(kind: string, action: string | null, answer: string | null): Moment["milestone"] {
   if (kind === "ACTION" && (action === "REQUEST_FREEZE" || action === "ESCALATE")) return "ASKED_BANK";
   return kind === "RESULT" && action === "REQUEST_FREEZE" && answer === "ACCEPTED" ? "FROZEN" : null;
+}
+
+/** What we write to a caller, and what a caller sends us, is no action of a bank. */
+function partnerOf({ kind, action }: StepRow): Moment["partner"] {
+  if (kind !== "ACTION" && kind !== "RESULT" && kind !== "ERROR") return null;
+  return action === null || action === "ASK_CALLER" ? "CUSTOMER" : "BANK";
+}
+
+function frozenBy({ kind, action, answer, renewed, amount }: StepRow): number {
+  if (kind !== "RESULT" || answer !== "ACCEPTED" || amount === null) return 0;
+  if (action === "REQUEST_FREEZE" && !renewed) return amount;
+  return action === "RELEASE_FREEZE" ? -amount : 0;
 }
 
 /** Starts a practice problem, as the Start button of the Test Runner does. On the Evaluator only organizers can. */

@@ -159,6 +159,10 @@ export interface Moment {
   unsure: string[];
   ai: { model: string; seconds: number; costUsd: number } | null;
   milestone: "ASKED_BANK" | "FROZEN" | null;
+  action: string | null;               // the kind of action that this step starts or answers
+  partner: "CUSTOMER" | "BANK" | null;
+  bank: BankId | null;
+  frozen: number;                      // how much this step froze, or less than 0 if it freed money
 }
 
 /** Everything that happened after one message, or after all messages of one case. */
