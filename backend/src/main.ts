@@ -1,0 +1,42 @@
+import { config } from "./config.ts";
+import { migrate } from "./db/migrate.ts";
+import { pool } from "./db/pool.ts";
+import { syncLibrary } from "./documents/store.ts";
+import { catchUp } from "./events/catch-up.ts";
+import { buildServer } from "./events/server.ts";
+import { handlers } from "./worker/handlers.ts";
+import { takeBackCutOffJobs } from "./worker/queue.ts";
+import { Worker } from "./worker/worker.ts";
+
+const server = buildServer();
+const log = (message: string) => server.log.info(message);
+
+await migrate();
+log(`Took back ${await takeBackCutOffJobs()} unfinished jobs`);
+await server.listen({ port: config.PORT, host: "0.0.0.0" });
+
+const worker = new Worker(handlers, log);
+worker.start();
+
+// The city may be unreachable for a moment. That must not stop the backend.
+inBackground("Catching up", () => catchUp(log));
+inBackground("Loading the bank documents", async () => {
+  const { total, added } = await syncLibrary();
+  log(`Bank documents: ${total}, of which ${added} new`);
+});
+
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+  process.once(signal, async () => {
+    await server.close();
+    await worker.stop();
+    await pool.end();
+    process.exit(0);
+  });
+}
+
+function inBackground(name: string, work: () => Promise<void>, attempt = 1): void {
+  work().catch((error: unknown) => {
+    server.log.error(`${name} failed, trying again: ${error instanceof Error ? error.message : error}`);
+    setTimeout(() => inBackground(name, work, attempt + 1), Math.min(1000 * 2 ** attempt, 30_000));
+  });
+}
