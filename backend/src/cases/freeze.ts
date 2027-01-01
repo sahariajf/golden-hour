@@ -49,7 +49,7 @@ export async function freezeAccount(context: FreezeContext, traced: TracedAccoun
     return run.clock.minutesLeft() > closingMinutes(run) ? { state: "WAITING" } : { state: "STUCK", why: `${traced.bank} changed its rule, and we could not read the new one in time.` };
   }
 
-  const sent =requests.filter((action) => action.status !== "FAILED");
+  const sent = requests.filter((action) => action.status !== "FAILED");
   const rejected = sent.filter((action) => action.result?.status === "REJECTED");
   const reasons = new Set(rejected.map((action) => action.result?.reason));
   if (rejected.length >= MOST_REJECTIONS) return { state: "STUCK", why: `The bank rejected our requests: ${[...reasons].join(", ")}.` };

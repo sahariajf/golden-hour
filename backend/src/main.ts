@@ -15,7 +15,7 @@ import { Worker } from "./worker/worker.ts";
 const WAKE_EVERY_MS = 30_000;
 
 const server = buildServer();
-const log =(message: string) => server.log.info(message);
+const log = (message: string) => server.log.info(message);
 
 for (const kind of ["uncaughtException", "unhandledRejection"] as const) {
   process.on(kind, (error: unknown) => {
