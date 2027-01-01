@@ -49,6 +49,7 @@ export interface FreezeRow {
   status: Freeze["status"];
   basis: string;
   started_at: Date | null;
+  renewed_at: Date | null;
   ends_at: Date | null;
 }
 
@@ -62,6 +63,7 @@ export interface CaseRow {
   trace: Trace | null;
   judgement: TheftJudgement | ReleaseJudgement | null;
   judged_facts: string | null;
+  owners: Record<string, string>;
   closed_at: Date | null;
 }
 

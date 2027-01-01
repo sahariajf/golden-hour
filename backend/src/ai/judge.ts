@@ -23,7 +23,7 @@ const confidence = z.enum(["SURE", "PROBABLE", "UNSURE"]);
 
 const theftSchema = z.object({
   theft: z.enum(["YES", "NO", "UNSURE"]),
-  theft_reason: z.string(),
+  theft_reason: z.string().describe("Only about the caller's story and the caller's own payment. What you know about the receiving accounts belongs in their own reasons"),
   accounts: z.array(
     z.object({
       account: z.string(),

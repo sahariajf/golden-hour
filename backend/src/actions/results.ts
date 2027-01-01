@@ -132,7 +132,7 @@ async function saveFreeze(run: RunContext, action: ActionRow, result: ActionResu
   await pool.query(
     `INSERT INTO freezes (run_id, freeze_id, case_id, account_id, bank, amount, kind, status, basis, ends_at, started_at)
      VALUES ($1, $2, $3, $4, $5, $6, $7, 'ACTIVE', $8, $9, $10)
-     ON CONFLICT (run_id, freeze_id) DO UPDATE SET status = 'ACTIVE', started_at = excluded.started_at, ends_at = excluded.ends_at, basis = excluded.basis`,
+     ON CONFLICT (run_id, freeze_id) DO UPDATE SET status = 'ACTIVE', renewed_at = excluded.started_at, ends_at = excluded.ends_at, basis = excluded.basis`,
     [run.runId, result.freeze_id, action.case_id, account_id, bank, amount, result.kind, basis, endsAt, run.clock.now()],
   );
 }

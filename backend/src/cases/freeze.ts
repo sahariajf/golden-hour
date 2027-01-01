@@ -145,7 +145,8 @@ async function renewIfEnding(context: FreezeContext, freeze: FreezeRow, arrivals
   const { run, file, library } = context;
   if (!freeze.started_at || !freeze.ends_at || freeze.kind !== "TEMPORARY") return false;
   const now = run.clock.now().getTime();
-  const isDue = now - freeze.started_at.getTime() >= (freeze.ends_at.getTime() - freeze.started_at.getTime()) * RENEW_AFTER_PART;
+  const since = (freeze.renewed_at ?? freeze.started_at).getTime();
+  const isDue = now - since >= (freeze.ends_at.getTime() - since) * RENEW_AFTER_PART;
   const isRenewing = actionsOf(file, "REQUEST_FREEZE").some((action) => action.request.account_id === freeze.account_id && isWaiting(action));
   if (isRenewing) return true;
   if (!isDue || run.clock.minutesLeft() < MINUTES_FOR_A_FREEZE) return false;
