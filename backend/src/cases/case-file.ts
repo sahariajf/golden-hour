@@ -33,6 +33,8 @@ export interface ActionRow {
   idempotency_key: string;
   status: "SENDING" | "STARTED" | "UNKNOWN" | "FINISHED" | "FAILED";
   city_action_id: string | null;
+  /** City time when the result comes. */
+  ready_at: Date | null;
   result: ActionResult | null;
   created_at: Date;
 }

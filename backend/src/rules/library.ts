@@ -33,8 +33,13 @@ export async function prepareRules(): Promise<{ read: number; total: number }> {
       }
     }),
   );
-  shared = await loadReadings("d.run_id IS NULL", []);
+  await loadSavedRules();
   return { read: rows.length, total: shared.length };
+}
+
+/** Takes what the AI read earlier, so that we can work at once after a restart. */
+export async function loadSavedRules(): Promise<void> {
+  shared = await loadReadings("d.run_id IS NULL", []);
 }
 
 /** Reads a document that a bank changed during a run. It counts for that run only. */

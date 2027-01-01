@@ -40,6 +40,14 @@ export async function closeCase(run: RunContext, file: CaseFile, closing: Closin
   });
 }
 
+/** Writing the last messages and closing takes about this long. */
+const CLOSING_SECONDS = 15;
+
+/** The very last moment to close a case, for one that still waits for an answer of a bank. */
+export function latestClosing(run: RunContext): Date {
+  return new Date(run.clock.endsAt.getTime() - (CLOSING_SECONDS / run.clock.secondsPerMinute) * 60_000);
+}
+
 /** How long before the end of the run we close what is still open: 5 city minutes, or 25 real seconds if the clock is fast. */
 export function closingMinutes(run: RunContext): number {
   return Math.max(5, 25 / run.clock.secondsPerMinute);

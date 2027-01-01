@@ -13,7 +13,7 @@ import type { RunContext } from "../runs/context.ts";
 import type { Lock } from "../trace/ledger.ts";
 import { traceMoney, type Trace, type TracedAccount } from "../trace/tracer.ts";
 import { actionsOf, answersOf, HOLDS_MONEY, isAnswerComing, isWaiting, wasAsked, type CaseFile } from "./case-file.ts";
-import { closeCase, closingMinutes, type Outcome } from "./close.ts";
+import { closeCase, closingMinutes, latestClosing, type Outcome } from "./close.ts";
 import { confirmFreezes, freezeAccount, frozenAmount, type FreezeContext } from "./freeze.ts";
 import { findTransfer, readMessage } from "./read-message.ts";
 import { advanceAt } from "./wake.ts";
@@ -290,6 +290,11 @@ async function closeOrWait(context: FreezeContext, trace: Trace, holding: Traced
   const holdsMoney = frozenAmount(file) > 0;
   if (!isLastMinute && (waiting || actionsRunning || undecided || holdsMoney)) {
     return lookAgain(run, file);
+  }
+  // A freeze or confirmation that is about to arrive changes the outcome, so it is worth the last minutes.
+  const last = latestClosing(run);
+  if (run.clock.now() < last && file.actions.some((action) => action.status === "STARTED" && action.type !== "WATCH_ACCOUNT" && action.ready_at !== null && action.ready_at < last)) {
+    return advanceAt(run.runId, file.id, run.clock.toRealTime(last));
   }
   const saved = frozenAmount(file, undefined, "PERMANENT");
   const outcome: Outcome = judgement.theft !== "YES" ? "REJECTED" : saved >= trace.stolen ? "RECOVERED" : saved > 0 ? "PARTIAL" : "LOST";

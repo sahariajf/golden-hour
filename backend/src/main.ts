@@ -5,7 +5,7 @@ import { pool } from "./db/pool.ts";
 import { syncLibrary } from "./documents/store.ts";
 import { catchUp } from "./events/catch-up.ts";
 import { buildServer } from "./events/server.ts";
-import { prepareRules } from "./rules/library.ts";
+import { loadSavedRules, prepareRules } from "./rules/library.ts";
 import { handlers } from "./worker/handlers.ts";
 import { takeBackCutOffJobs } from "./worker/queue.ts";
 import { Worker } from "./worker/worker.ts";
@@ -16,6 +16,7 @@ const log = (message: string) => server.log.info(message);
 await migrate();
 log(`Took back ${await takeBackCutOffJobs()} unfinished jobs`);
 await checkInterruptedActions();
+await loadSavedRules();
 await server.listen({ port: config.PORT, host: "0.0.0.0" });
 
 const worker = new Worker(handlers, log);

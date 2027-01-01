@@ -30,6 +30,7 @@ export async function sendAction(run: RunContext, cityCaseId: string, action: Ac
     const started = await run.city.startAction(cityCaseId, action.request, action.idempotency_key);
     await pool.query("UPDATE actions SET status = 'STARTED', city_action_id = $2, ready_at = $3 WHERE id = $1", [action.id, started.action_id, started.ready_at]);
     action.status = "STARTED";
+    action.ready_at = new Date(started.ready_at);
   } catch (error) {
     const didNotHappen = error instanceof CityError && error.status !== 504;
     action.status = didNotHappen ? "FAILED" : "UNKNOWN";
