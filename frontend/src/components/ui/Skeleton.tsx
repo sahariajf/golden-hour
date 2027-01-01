@@ -47,8 +47,17 @@ const shapes: Record<Shape, React.ReactNode> = {
   ),
   overview: (
     <>
-      <div className={`grid gap-6 sm:grid-cols-3 ${box}`}>{times(3, (i) => <Bar key={i} className="h-16 w-28" />)}</div>
-      <div className="grid gap-6 lg:grid-cols-2">{rows}{rows}</div>
+      <div className="h-52 rounded-panel bg-dusk" />
+      <div className={`flex flex-col gap-4 ${box}`}>
+        {times(3, (i) => (
+          <div key={i} className="flex items-center gap-4">
+            <Bar className="size-11 shrink-0" /><Bar className="h-10 flex-1" /><Bar className="h-12 w-28" />
+          </div>
+        ))}
+      </div>
+      <div className="grid gap-6 lg:grid-cols-2">
+        {times(2, (i) => <div key={i} className={`flex flex-col gap-4 ${box}`}>{times(5, (j) => <Bar key={j} className="h-8" />)}</div>)}
+      </div>
     </>
   ),
 };

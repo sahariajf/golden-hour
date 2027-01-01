@@ -23,6 +23,7 @@
   --color-frozen-line: #2aa9cc;
   --color-lost: #b42f25;
   --color-lost-soft: #fdeae7;
+  --color-lost-line: #e5695f;     /* red shapes on dark blue, never text */
   --color-good: #1a6f45;
   --color-good-soft: #e2f5ea;
   --color-unsure: #6339b5;
@@ -49,8 +50,8 @@ h1, h2, h3 { text-wrap: balance; line-height: 1.2; }
     .genie {
       animation: genie-in linear backwards, genie-out linear forwards;
       animation-timeline: view(), view();
-      /* Lengths, not parts of the row: a tall card on a phone must stay flat while you read it. */
-      animation-range: entry 0% entry 150px, exit calc(100% - 150px) exit 100%;
+      /* At most 150px, so that a tall card on a phone is flat while you read it, and a short row as soon as you see all of it. */
+      animation-range: entry 0% entry min(150px, 100% + 16px), exit max(100% - 150px, -16px) exit 100%;
     }
     .genie:focus-within { animation: none; }
   }
@@ -72,6 +73,9 @@ h1, h2, h3 { text-wrap: balance; line-height: 1.2; }
   background: linear-gradient(100deg, var(--color-line) 35%, var(--color-page) 50%, var(--color-line) 65%) 0 0 / 300% 100%;
   animation: shimmer 1.4s linear infinite;
 }
+/* The bar of the saved money fills once, from the left. */
+.fill-in { animation: fill-in 700ms var(--ease-out-soft) both; }
+@keyframes fill-in { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
 @keyframes progress-busy { from { transform: scaleX(0); } to { transform: scaleX(0.9); } }
 @keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
 .rise { animation: rise 500ms var(--ease-out-soft) both; }
