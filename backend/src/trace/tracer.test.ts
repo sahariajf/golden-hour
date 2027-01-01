@@ -95,5 +95,13 @@ test("always follows cash, however small", async () => {
 
 test("doesn't follow what an honest account pays", async () => {
   const city = cityWith([pay("T1", 1, "V", "Shop", 5_000), pay("T2", 2, "Shop", "Supplier", 5_000)]);
-  assert.deepEqual(remaining(await traceMoney(city, ["T1"], new Set(["Shop"]))), { Shop: 5_000 });
+  assert.deepEqual(remaining(await traceMoney(city, ["T1"], { honest: new Set(["Shop"]), locks: new Map() })), { Shop: 5_000 });
+});
+
+test("frozen money can't leave, so later withdrawals are the account's own money", async () => {
+  const city = cityWith([pay("T1", 1, "V", "A", 10_000), pay("T2", 20, "A", "CASH", 4_000)]);
+  const known = { honest: new Set<string>(), locks: new Map([["A", [{ since: at(10), amount: 10_000 }]]]) };
+  const trace = await traceMoney(city, ["T1"], known);
+  assert.deepEqual(remaining(trace), { A: 10_000 });
+  assert.equal(trace.takenAsCash, 0);
 });

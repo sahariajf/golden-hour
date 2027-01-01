@@ -48,11 +48,12 @@ async function hasOtherToken(db: pg.PoolClient, runId: number, bank: string, tok
   return rows.length > 0 && rows[0].token !== token;
 }
 
-/** Messages are read side by side. Run events keep their order. */
+/** Events are handled side by side. What they change in a case goes through the lane of that case. */
 function laneOf(runId: number, event: CityEvent): string {
   if (event.kind === "MESSAGE") return `run-${runId}-message-${event.id}`;
   if (event.kind === "BANK_JOINED") return `run-${runId}-bank-${event.bank}`;
-  return `run-${runId}`;
+  if (event.kind === "RUN_STARTED" || event.kind === "RUN_ENDED") return `run-${runId}`;
+  return `run-${runId}-event-${event.n}`;
 }
 
 function priorityOf(event: CityEvent): number {

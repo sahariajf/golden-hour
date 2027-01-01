@@ -1,5 +1,5 @@
 import type { AccountTransfer, Transfer } from "../city/types.ts";
-import { followThroughAccount, type Arrival } from "./ledger.ts";
+import { followThroughAccount, type Arrival, type Lock } from "./ledger.ts";
 
 /** The look-ups that tracing needs. CityRun has them, and tests can give their own. */
 export interface TransferSource {
@@ -32,13 +32,22 @@ export interface Trace {
   takenAsCash: number;
 }
 
+/** What we already know about the accounts on the way. */
+export interface Known {
+  /** Accounts that we judged honest. The trace stops there. */
+  honest: ReadonlySet<string>;
+  /** Stolen money that is already frozen, by account. */
+  locks: ReadonlyMap<string, Lock[]>;
+}
+
+const NOTHING_KNOWN: Known = { honest: new Set(), locks: new Map() };
 const MAX_ROUNDS = 12;
 
 /**
  * Follows stolen money from the first transfers to every account it reached. Uses bank records only, no AI.
  * It stops at honest accounts: what an honest shop pays its suppliers is not stolen money (City Notice 3).
  */
-export async function traceMoney(source: TransferSource, stolenRefs: string[], honest: ReadonlySet<string> = new Set()): Promise<Trace> {
+export async function traceMoney(source: TransferSource, stolenRefs: string[], known: Known = NOTHING_KNOWN): Promise<Trace> {
   const first = await Promise.all([...new Set(stolenRefs)].map((ref) => source.transfer(ref)));
   const trail = new Map(first.map((transfer) => [transfer.ref, toTrailStep(transfer, transfer.amount)]));
   const look = onlyOnce(source);
@@ -48,7 +57,7 @@ export async function traceMoney(source: TransferSource, stolenRefs: string[], h
     const before = sumOf([...trail.values()]);
     const sizeBefore = trail.size;
     accounts = await Promise.all(
-      groupByReceiver([...trail.values()]).map((arrivals) => followAccount(look, arrivals, trail, honest)),
+      groupByReceiver([...trail.values()]).map((arrivals) => followAccount(look, arrivals, trail, known)),
     );
     if (trail.size === sizeBefore && sumOf([...trail.values()]) === before) break;
   }
@@ -62,15 +71,15 @@ export async function traceMoney(source: TransferSource, stolenRefs: string[], h
   };
 }
 
-async function followAccount(source: TransferSource, arrivals: TrailStep[], trail: Map<string, TrailStep>, honest: ReadonlySet<string>): Promise<TracedAccount> {
+async function followAccount(source: TransferSource, arrivals: TrailStep[], trail: Map<string, TrailStep>, known: Known): Promise<TracedAccount> {
   const { to, toBank } = arrivals[0]!;
   const since = arrivals.map((step) => step.at).sort((a, b) => Date.parse(a) - Date.parse(b))[0];
   const asArrivals = arrivals.map((step) => ({ ref: step.ref, at: step.at, amount: step.stolenAmount }));
-  if (honest.has(to)) {
+  if (known.honest.has(to)) {
     const received = asArrivals.reduce((sum, arrival) => sum + arrival.amount, 0);
     return { accountId: to, bank: toBank, received, remaining: received, arrivals: asArrivals };
   }
-  const ledger = followThroughAccount(asArrivals, await source.accountTransfers(to, since));
+  const ledger = followThroughAccount(asArrivals, await source.accountTransfers(to, since), known.locks.get(to));
   await Promise.all(
     ledger.out.map(async ({ transfer, amount }) => {
       // An unconnected bank hides the receiver in its list, but the transfer itself names it.

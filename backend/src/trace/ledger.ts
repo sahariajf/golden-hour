@@ -7,6 +7,12 @@ export interface Arrival {
   amount: number;
 }
 
+/** Money that a bank froze. It can't leave the account from then on. */
+export interface Lock {
+  since: string;
+  amount: number;
+}
+
 export interface StolenOut {
   transfer: AccountTransfer;
   amount: number;
@@ -31,7 +37,7 @@ const SMALL_PARTS_TOGETHER = 0.15;
  * We assume that money leaving after a theft is stolen money first, until all of it has left.
  * A few small payments are left out, so that we don't chase ordinary shops and friends.
  */
-export function followThroughAccount(arrivals: Arrival[], transfers: AccountTransfer[]): AccountLedger {
+export function followThroughAccount(arrivals: Arrival[], transfers: AccountTransfer[], locks: Lock[] = []): AccountLedger {
   const stolenIn = new Map(arrivals.map((arrival) => [arrival.ref, arrival.amount]));
   const ordinary = ordinaryPayments(arrivals, transfers);
   const ledger: AccountLedger = { received: 0, remaining: 0, out: [] };
@@ -40,8 +46,10 @@ export function followThroughAccount(arrivals: Arrival[], transfers: AccountTran
       const amount = stolenIn.get(transfer.ref) ?? 0;
       ledger.received += amount;
       ledger.remaining += amount;
-    } else if (ledger.remaining > 0 && !ordinary.has(transfer.ref)) {
-      const amount = Math.min(transfer.amount, ledger.remaining);
+    } else if (!ordinary.has(transfer.ref)) {
+      const locked = locks.filter((lock) => Date.parse(lock.since) <= Date.parse(transfer.at)).reduce((sum, lock) => sum + lock.amount, 0);
+      const amount = Math.min(transfer.amount, ledger.remaining - locked);
+      if (amount <= 0) continue;
       ledger.remaining -= amount;
       ledger.out.push({ transfer, amount });
     }

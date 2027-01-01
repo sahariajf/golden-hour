@@ -15,7 +15,8 @@ Signs that an account is honest: its own history fits the payment, the payer has
 - An honest shop that really sold something keeps its money, even if the buyer paid with stolen money.
 - A wrong freeze hurts an innocent person. Waiting can lose the victim's money. Weigh both.
 - SURE: several separate signs agree and nothing speaks against them. PROBABLE: most signs agree. UNSURE: the facts could mean either.
-- Write reasons in simple English for a bank officer. Name the facts you used, with numbers. Say honestly what you don't know.`;
+- Write reasons in simple English for a bank officer: at most two short sentences each, with the facts and numbers that decided it. Every second counts tonight.
+- "unsure": at most two points, and only those that could change the decision. Don't list what nobody can know, such as who was on the phone.`;
 
 const confidence = z.enum(["SURE", "PROBABLE", "UNSURE"]);
 
@@ -27,7 +28,7 @@ const theftSchema = z.object({
       account: z.string(),
       role: z.enum(["INVOLVED", "HONEST", "UNSURE"]),
       confidence,
-      reason: z.string().describe("Two or three sentences with the facts"),
+      reason: z.string().describe("At most two short sentences"),
     }),
   ),
   ask_how_it_happened: z.boolean().describe("true only if the caller's own story could change your answer"),
@@ -68,7 +69,7 @@ const releaseSchema = z.object({
   decision: z.enum(["RELEASE", "KEEP"]),
   confidence,
   frozen_payment: z.string().nullable().describe("The id of the incoming transfer that was frozen. Usually it has exactly the frozen amount"),
-  reason: z.string().describe("Two to four sentences with the facts"),
+  reason: z.string().describe("At most three short sentences"),
   knows_recent_activity: z.boolean().nullable().describe("Only if the caller described recent activity: does it fit the records? Otherwise null"),
   unsure: z.array(z.string()),
 });

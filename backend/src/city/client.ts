@@ -10,11 +10,14 @@ const SLOW_DOWN_RETRIES = 4;
 export class CityError extends Error {
   readonly status: number;
   readonly code: string;
+  /** The case that already has the message, if the error is about that. */
+  readonly caseId: string | undefined;
 
-  constructor(status: number, code: string, message: string) {
+  constructor(status: number, code: string, message: string, caseId?: string) {
     super(`${code}: ${message}`);
     this.status = status;
     this.code = code;
+    this.caseId = caseId;
   }
 }
 
@@ -51,8 +54,8 @@ async function send(scope: string, path: string, options: RequestOptions = {}): 
 async function readError(response: Response): Promise<CityError> {
   const text = await response.text();
   try {
-    const body = JSON.parse(text) as { error: string; message: string };
-    return new CityError(response.status, body.error, body.message);
+    const body = JSON.parse(text) as { error: string; message: string; case_id?: string };
+    return new CityError(response.status, body.error, body.message, body.case_id);
   } catch {
     return new CityError(response.status, "UNREADABLE_ERROR", text.slice(0, 200));
   }

@@ -84,8 +84,10 @@ Answer only from the documents, notices and account details you are given. If th
 A notice of the bank is newer than its documents: if they disagree, the notice wins. A document that is not in force yet doesn't count.
 "used": the ids of the documents, or "notice", that the answer comes from.`,
     content: [
-      ...input.documents.flatMap((document) =>
-        document.pdf ? [pdf(document.id, document.pdf)] : [data(`document ${document.id}, ${document.title}, in force from ${document.effective}`, document.body ?? "")],
+      ...input.documents.map((document) =>
+        document.pdf
+          ? pdf(document.id, document.pdf)
+          : data(`document ${document.id}, ${document.title}, in force from ${document.effective}`, document.body ?? ""),
       ),
       data("notices", input.notices),
       data("own account of the customer", input.ownAccount ?? "not available"),

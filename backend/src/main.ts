@@ -1,3 +1,4 @@
+import { checkInterruptedActions } from "./actions/send.ts";
 import { config } from "./config.ts";
 import { migrate } from "./db/migrate.ts";
 import { pool } from "./db/pool.ts";
@@ -14,6 +15,7 @@ const log = (message: string) => server.log.info(message);
 
 await migrate();
 log(`Took back ${await takeBackCutOffJobs()} unfinished jobs`);
+await checkInterruptedActions();
 await server.listen({ port: config.PORT, host: "0.0.0.0" });
 
 const worker = new Worker(handlers, log);

@@ -42,7 +42,7 @@ export interface AccountFacts {
   }[];
   regular_partners: string[];
   recent_payments_in: string[];
-  hours_since_sim_change: number | null;
+  sim_change: string;
   phone_also_on: string[];
 }
 
@@ -93,7 +93,7 @@ export function accountFacts({ account, transfers, arrivals, now, library, other
       .filter((transfer) => transfer.dir === "IN")
       .slice(-8)
       .map((transfer) => `${transfer.at.slice(0, 16)} ${transfer.amount} Tk from ${transfer.other ?? transfer.other_bank}${transfer.memo ? `, note "${transfer.memo}"` : ""}`),
-    hours_since_sim_change: account.view === "FULL" && account.sim_changed ? Math.round((now.getTime() - Date.parse(account.sim_changed)) / HOUR) : null,
+    sim_change: simChange(account, now),
     phone_also_on: account.view === "FULL" ? sharesPhone(account.account_id, account.phone, others) : [],
   };
 }
@@ -168,6 +168,11 @@ function usualFor(account: Account, library: ReadDocument[]): string | null {
     .toSorted((a, b) => b.effective.localeCompare(a.effective))[0];
   const row = table?.reading.usual_activity.find((item) => item.account_type.toUpperCase() === account.type.toUpperCase());
   return row ? `receives ${row.usual_received_in_a_month} in a month, largest payment ${row.usual_largest_payment} (${table!.id}, a guide and not proof)` : null;
+}
+
+function simChange(account: Account, now: Date): string {
+  if (account.view === "LIMITED") return "this bank doesn't tell us";
+  return account.sim_changed ? `${Math.round((now.getTime() - Date.parse(account.sim_changed)) / HOUR)} hours ago` : "never changed";
 }
 
 function sharesPhone(accountId: string, phone: string, others: Account[]): string[] {
