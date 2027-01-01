@@ -1,7 +1,15 @@
+import { BANK_IDS } from "../city/banks.ts";
 import type { EvidenceKind, ReadDocument, Rule } from "./types.ts";
 
 /** City Notice 1: only the five banks and the City Banking Office can issue rules. */
 const CITY_OFFICE = "CITY";
+
+export const isTrustedIssuer = (issuer: string): boolean => issuer === CITY_OFFICE || (BANK_IDS as readonly string[]).includes(issuer);
+
+/** Does this document count on this day? A document that replaces another one ends it on its own first day. */
+export function isInForce(document: ReadDocument, all: ReadDocument[], day: string, withdrawn: ReadonlySet<string>): boolean {
+  return isTrustedIssuer(document.issuer) && document.effective <= day && !withdrawn.has(document.id) && !all.some((other) => other.replaces === document.id && other.effective <= day);
+}
 
 export interface RuleInForce {
   rule: Rule;

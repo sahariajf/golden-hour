@@ -24,6 +24,7 @@ export async function advanceRelease(run: RunContext, file: CaseFile): Promise<v
   if (!account) {
     return finish(run, file, "REJECTED", "The caller's accounts have no fraud freeze that we could lift.", ["We found no fraud freeze on your account.", "If a payment or card doesn't work, your bank can check other reasons."], []);
   }
+  await pool.query("UPDATE cases SET account_id = $2, owners = $3 WHERE id = $1", [file.id, account.account_id, { [account.account_id]: account.owner }]);
   const owns = account.customer_id === message.customer.id;
   const lifted = actionsOf(file, "RELEASE_FREEZE").filter((action) => action.result?.status === "ACCEPTED");
   const freezes = account.freezes.filter((freeze) => HOLDS_MONEY.includes(freeze.status));

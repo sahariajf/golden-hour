@@ -45,6 +45,7 @@ export async function advanceTheft(run: RunContext, file: CaseFile): Promise<voi
   await askEarly(context, holding);
 
   const records = await lookUp(run, trace, own);
+  await saveOwners(file, records);
   const judgement = await judgeIfChanged(context, trace, holding, records);
   if (judgement.theft === "NO") {
     // Nobody's money is at risk now, so we can wait for the caller's side of the story.
@@ -152,6 +153,14 @@ async function lookUp(run: RunContext, trace: Trace, own: ReadonlySet<string>): 
   return new Map(records.map((record) => [record.account.account_id, record]));
 }
 
+/** Officers may see who owns the accounts of their own bank. */
+async function saveOwners(file: CaseFile, records: Map<string, AccountRecord>): Promise<void> {
+  const owners = Object.fromEntries([...records.values()].flatMap(({ account }) => (account.view === "FULL" ? [[account.account_id, account.owner]] : [])));
+  if (Object.keys(owners).every((id) => file.owners[id] === owners[id])) return;
+  file.owners = { ...file.owners, ...owners };
+  await pool.query("UPDATE cases SET owners = $2 WHERE id = $1", [file.id, file.owners]);
+}
+
 /** Asks the AI only when something changed that could change its answer. */
 async function judgeIfChanged(context: FreezeContext, trace: Trace, holding: TracedAccount[], records: Map<string, AccountRecord>): Promise<TheftJudgement> {
   const { run, file, library, stolen } = context;
@@ -195,7 +204,7 @@ async function judgeIfChanged(context: FreezeContext, trace: Trace, holding: Tra
     result: judgement.accounts.map((account) => `${account.account} is ${account.role.toLowerCase()} (${account.confidence.toLowerCase()}): ${account.reason}`).join("\n"),
     evidence: [...file.theft_refs, ...file.evidence.map((item) => item.evidence_id)],
     unsure: judgement.unsure,
-    data: judgement,
+    data: { judgement: "THEFT", ...judgement },
   });
   await linkCases(run, file, judgement);
   return judgement;

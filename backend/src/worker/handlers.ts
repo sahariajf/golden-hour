@@ -64,7 +64,7 @@ async function seeTransfer(event: EventOf<"TRANSFER_SEEN">, runId: number): Prom
   const { rows } = await pool.query<{ case_id: number }>("SELECT case_id FROM actions WHERE run_id = $1 AND city_action_id = $2", [runId, event.action_id]);
   const { transfer } = event;
   if (!rows[0]) return;
-  await recordStep({ runId, caseId: rows[0].case_id, cityTime: event.at, kind: "EVENT", title: `${transfer.amount} Tk ${transfer.dir === "IN" ? "came into" : "left"} ${event.account_id}`, result: `${transfer.dir === "IN" ? "From" : "To"} ${transfer.other ?? transfer.other_bank}`, evidence: [transfer.ref] });
+  await recordStep({ runId, caseId: rows[0].case_id, cityTime: event.at, kind: "EVENT", title: `${transfer.amount} Tk ${transfer.dir === "IN" ? "came into" : "left"} ${event.account_id}`, result: `${transfer.dir === "IN" ? "From" : "To"} ${transfer.other ?? transfer.other_bank}`, evidence: [transfer.ref], data: { seen_on: event.account_id } });
   await advanceSoon(runId, rows[0].case_id);
 }
 

@@ -3,6 +3,7 @@ import Fastify, { type FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { CityEvent } from "../city/types.ts";
 import { config } from "../config.ts";
+import { portal } from "../portal/routes.ts";
 import { saveEvent } from "./store.ts";
 
 const eventShape = z.looseObject({
@@ -26,6 +27,8 @@ export function buildServer(): FastifyInstance {
     const isNew = await saveEvent(event);
     return { received: true, duplicate: !isNew };
   });
+
+  server.register(portal, { prefix: "/api" });
 
   return server;
 }

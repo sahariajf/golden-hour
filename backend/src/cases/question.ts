@@ -2,6 +2,7 @@ import { answerQuestion, pickSources, writeToCaller } from "../ai/write.ts";
 import type { AnswerInput } from "../ai/write.ts";
 import { pool } from "../db/pool.ts";
 import { recordStep } from "../records/steps.ts";
+import { isTrustedIssuer } from "../rules/choose.ts";
 import { libraryOfRun } from "../rules/library.ts";
 import { cityDay } from "../runs/clock.ts";
 import type { RunContext } from "../runs/context.ts";
@@ -21,7 +22,7 @@ export async function answerMessage(run: RunContext, message: MessageRow): Promi
   const library = await libraryOfRun(run.runId);
   // An announcement that starts later can still be the answer, such as a branch that moves next week.
   const current = library.documents.filter((document) => !library.withdrawn.has(document.id) && !library.documents.some((other) => other.replaces === document.id && other.effective <= today));
-  const trusted = current.filter((document) => ["BCB", "DOEL", "NEON", "OHB", "SKY", "CITY"].includes(document.issuer));
+  const trusted = current.filter((document) => isTrustedIssuer(document.issuer));
   const catalogue = trusted.map((document) => `${document.id} | ${document.issuer} | ${document.effective} | ${document.title} | ${document.reading.summary}`).sort().join("\n");
   const notices = (await pool.query<{ id: number; title: string; text: string; updated_at: string }>("SELECT id, title, text, updated_at::text FROM notices WHERE bank = $1 ORDER BY id", [message.bank])).rows;
   const picked = await pickSources({ question: message.text, bank: message.bank, catalogue, notices }, about);
