@@ -123,16 +123,16 @@ One sign alone never proves anything. If we were wrong, we release quickly and k
 
 | Job | Model | When |
 |---|---|---|
-| Understand a message | Claude Haiku 5.5 | Every message |
-| Read a PDF | Haiku 5.5, or Sonnet 5.6 if tests show mistakes | When there is a file |
+| Understand a message | Claude Sonnet 5.6 | Every message |
+| Read a PDF | Sonnet 5.6 | When there is a file |
 | Judge a case | Claude Opus 5.6 | Only for real cases, when facts changed |
-| Write replies and reports | Haiku 5.5 | At the end of a case |
+| Write replies and reports | Sonnet 5.6 | At the end of a case |
 | Turn documents into rules | Opus 5.6 | Once, and for each rule change |
 
 - Every answer must match a fixed schema, or it is rejected.
 - Each call has a time limit. If the model fails we try another one, and **never freeze on a guess**.
 - The model that writes replies gets **only the facts that caller may hear**.
-- Haiku's Bangla and scan reading must be tested before we trust it.
+- **Why not the cheaper Haiku 5.5?** We tested three Banglish messages, three times each. Haiku read "Ami chatro porai" (I teach students) as "I am a student", and "koyta theke" (from what time) as "until what time", every time. Sonnet and Opus were right every time. A wrong job could keep an innocent person's money frozen, and Sonnet costs only about $0.0005 for such a short message. Haiku did read our one scanned page correctly.
 
 ### No RAG for rules
 
