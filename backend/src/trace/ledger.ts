@@ -21,25 +21,43 @@ export interface AccountLedger {
   out: StolenOut[];
 }
 
+/** A payment below this part of the stolen money is ordinary spending, such as a mobile top-up. */
+const SMALL_PART = 0.05;
+/** If small payments together carry away more than this part, the money is being split up, and they count. */
+const SMALL_PARTS_TOGETHER = 0.15;
+
 /**
  * Follows stolen money through one account.
  * We assume that money leaving after a theft is stolen money first, until all of it has left.
+ * A few small payments are left out, so that we don't chase ordinary shops and friends.
  */
 export function followThroughAccount(arrivals: Arrival[], transfers: AccountTransfer[]): AccountLedger {
   const stolenIn = new Map(arrivals.map((arrival) => [arrival.ref, arrival.amount]));
+  const ordinary = ordinaryPayments(arrivals, transfers);
   const ledger: AccountLedger = { received: 0, remaining: 0, out: [] };
   for (const transfer of inTimeOrder(transfers)) {
     if (transfer.dir === "IN") {
       const amount = stolenIn.get(transfer.ref) ?? 0;
       ledger.received += amount;
       ledger.remaining += amount;
-    } else if (ledger.remaining > 0) {
+    } else if (ledger.remaining > 0 && !ordinary.has(transfer.ref)) {
       const amount = Math.min(transfer.amount, ledger.remaining);
       ledger.remaining -= amount;
       ledger.out.push({ transfer, amount });
     }
   }
   return ledger;
+}
+
+function ordinaryPayments(arrivals: Arrival[], transfers: AccountTransfer[]): Set<string> {
+  const stolen = arrivals.reduce((sum, arrival) => sum + arrival.amount, 0);
+  const firstArrival = Math.min(...arrivals.map((arrival) => Date.parse(arrival.at)));
+  const small = transfers.filter(
+    (transfer) =>
+      transfer.dir === "OUT" && transfer.other_bank !== "CASH" && Date.parse(transfer.at) >= firstArrival && transfer.amount < stolen * SMALL_PART,
+  );
+  const together = small.reduce((sum, transfer) => sum + transfer.amount, 0);
+  return new Set(together > stolen * SMALL_PARTS_TOGETHER ? [] : small.map((transfer) => transfer.ref));
 }
 
 /** The bank lists transfers newest first. In the same minute, money comes in before it goes out. */

@@ -7,6 +7,7 @@
     "dev": "tsx watch --env-file=.env src/main.ts",
     "start": "tsx src/main.ts",
     "typecheck": "tsc --noEmit",
+    "rules": "tsx --env-file=.env src/rules/show-rules.ts",
     "test": "tsx --test \"src/**/*.test.ts\""
   },
   "dependencies": {

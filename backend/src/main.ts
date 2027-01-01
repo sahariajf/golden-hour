@@ -4,6 +4,7 @@ import { pool } from "./db/pool.ts";
 import { syncLibrary } from "./documents/store.ts";
 import { catchUp } from "./events/catch-up.ts";
 import { buildServer } from "./events/server.ts";
+import { prepareRules } from "./rules/library.ts";
 import { handlers } from "./worker/handlers.ts";
 import { takeBackCutOffJobs } from "./worker/queue.ts";
 import { Worker } from "./worker/worker.ts";
@@ -21,8 +22,9 @@ worker.start();
 // The city may be unreachable for a moment. That must not stop the backend.
 inBackground("Catching up", () => catchUp(log));
 inBackground("Loading the bank documents", async () => {
-  const { total, added } = await syncLibrary();
-  log(`Bank documents: ${total}, of which ${added} new`);
+  const { total, changed } = await syncLibrary();
+  const { read } = await prepareRules();
+  log(`Bank documents: ${total}, ${changed} new or changed, ${read} read by the AI`);
 });
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {

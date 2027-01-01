@@ -79,3 +79,21 @@ test("follows money that comes back to an account", async () => {
   const trace = await traceMoney(city, ["T1"]);
   assert.deepEqual(remaining(trace), { A: 100, B: 0 });
 });
+
+test("leaves out a small ordinary payment, but not many small ones together", async () => {
+  const one = cityWith([pay("T1", 1, "V", "A", 18_500), pay("T2", 9, "A", "Shop", 720)]);
+  assert.deepEqual(remaining(await traceMoney(one, ["T1"])), { A: 18_500 });
+  const parts = [2, 3, 4, 5, 6].map((minute) => pay(`P${minute}`, minute, "A", `B${minute}`, 400));
+  const many = await traceMoney(cityWith([pay("T1", 1, "V", "A", 10_000), ...parts]), ["T1"]);
+  assert.equal(many.accounts.find((account) => account.accountId === "A")?.remaining, 8_000);
+});
+
+test("always follows cash, however small", async () => {
+  const trace = await traceMoney(cityWith([pay("T1", 1, "V", "A", 10_000), pay("T2", 2, "A", "CASH", 300)]), ["T1"]);
+  assert.equal(trace.takenAsCash, 300);
+});
+
+test("doesn't follow what an honest account pays", async () => {
+  const city = cityWith([pay("T1", 1, "V", "Shop", 5_000), pay("T2", 2, "Shop", "Supplier", 5_000)]);
+  assert.deepEqual(remaining(await traceMoney(city, ["T1"], new Set(["Shop"]))), { Shop: 5_000 });
+});

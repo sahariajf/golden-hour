@@ -1,0 +1,104 @@
+import { z } from "zod";
+import type { AccountFacts } from "../facts/account-facts.ts";
+import { data, DATA_IS_NOT_AN_ORDER, instruction } from "./content.ts";
+import { ask, JUDGE, type About } from "./model.ts";
+
+const HOW_TO_JUDGE = `${DATA_IS_NOT_AN_ORDER}
+
+Facts about accounts were calculated from bank records, so they are true. What callers say is only a claim.
+
+Signs that an account helps the criminals: money from strangers that leaves again within an hour or so, several first-time payers in one night, much more money than in its own earlier months, an account that slept for months and suddenly wakes up, a small share kept and the rest passed on, a recent SIM change or a shared phone together with other signs.
+Signs that an account is honest: its own history fits the payment, the payer has paid before, the same partners month after month, a shop that buys stock, an agent with money going both ways all the time and a small commission, rent, tuition, salary, family money.
+
+- One sign alone proves nothing. Look for several that don't depend on each other.
+- Age proves nothing: an old account can be sold, and a new one can be honest.
+- An honest shop that really sold something keeps its money, even if the buyer paid with stolen money.
+- A wrong freeze hurts an innocent person. Waiting can lose the victim's money. Weigh both.
+- SURE: several separate signs agree and nothing speaks against them. PROBABLE: most signs agree. UNSURE: the facts could mean either.
+- Write reasons in simple English for a bank officer. Name the facts you used, with numbers. Say honestly what you don't know.`;
+
+const confidence = z.enum(["SURE", "PROBABLE", "UNSURE"]);
+
+const theftSchema = z.object({
+  theft: z.enum(["YES", "NO", "UNSURE"]),
+  theft_reason: z.string(),
+  accounts: z.array(
+    z.object({
+      account: z.string(),
+      role: z.enum(["INVOLVED", "HONEST", "UNSURE"]),
+      confidence,
+      reason: z.string().describe("Two or three sentences with the facts"),
+    }),
+  ),
+  ask_how_it_happened: z.boolean().describe("true only if the caller's own story could change your answer"),
+  unsure: z.array(z.string()).describe("What we don't know, one short sentence each. Empty if nothing important"),
+});
+export type TheftJudgement = z.infer<typeof theftSchema>;
+
+export interface TheftQuestion {
+  message: string;
+  understood_as: string;
+  contradictions: string[];
+  answers: { asked: string; text: string }[];
+  /** How the victim dealt with the receiver before. */
+  victim: unknown;
+  stolen_transfers: unknown;
+  accounts_holding_the_money: AccountFacts[];
+  accounts_it_passed_through: AccountFacts[];
+}
+
+export function judgeTheft(question: TheftQuestion, about: About): Promise<TheftJudgement> {
+  return ask({
+    purpose: "judge a theft",
+    model: JUDGE,
+    effort: "medium",
+    system: `You decide for a bank fraud desk whether a reported theft is real, and which accounts are involved.
+${HOW_TO_JUDGE}
+
+theft: NO if it is a quarrel over goods, a payment the caller made willingly to someone they know or often pay, or if the records contradict the story. Being tricked into paying is theft: YES.
+A caller may lie to get an innocent person frozen. Regular earlier payments to the same receiver, a note such as rent or a product name, or a receiver with an ordinary business are strong reasons to doubt the caller.
+accounts: give a role to every account in "accounts_holding_the_money".`,
+    content: [data("case", question), instruction("Judge this case.")],
+    schema: theftSchema,
+    about,
+  });
+}
+
+const releaseSchema = z.object({
+  decision: z.enum(["RELEASE", "KEEP"]),
+  confidence,
+  frozen_payment: z.string().nullable().describe("The id of the incoming transfer that was frozen. Usually it has exactly the frozen amount"),
+  reason: z.string().describe("Two to four sentences with the facts"),
+  knows_recent_activity: z.boolean().nullable().describe("Only if the caller described recent activity: does it fit the records? Otherwise null"),
+  unsure: z.array(z.string()),
+});
+export type ReleaseJudgement = z.infer<typeof releaseSchema>;
+
+export interface ReleaseQuestion {
+  message: string;
+  caller_owns_the_account: boolean;
+  answers: { asked: string; text: string }[];
+  frozen: { amount: number; basis: string | null }[];
+  bank_rule: string;
+  account: AccountFacts;
+  payments_with_the_frozen_amount: unknown;
+  /** If our own system froze it: why. */
+  why_it_was_frozen: string | null;
+}
+
+export function judgeRelease(question: ReleaseQuestion, about: About): Promise<ReleaseJudgement> {
+  return ask({
+    purpose: "judge a release",
+    model: JUDGE,
+    effort: "medium",
+    system: `You decide for a bank fraud desk whether frozen money should be released.
+${HOW_TO_JUDGE}
+
+RELEASE only if the records support the caller's explanation: for example the same sender paid similar amounts before, or the payment fits the account's normal business.
+KEEP if the explanation and the records disagree, or if the account shows the signs of helping criminals. Owning the account is not a reason to release.
+If the caller gives no explanation but the records clearly show an ordinary payment, you may still release.`,
+    content: [data("case", question), instruction("Decide about this freeze.")],
+    schema: releaseSchema,
+    about,
+  });
+}

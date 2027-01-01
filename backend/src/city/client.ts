@@ -1,6 +1,6 @@
 import { config } from "../config.ts";
 import { RateLimiter } from "./limiter.ts";
-import type { Account, AccountTransfer, CityDocument, CityEvent, Transfer } from "./types.ts";
+import type { Account, AccountTransfer, CityAction, CityDocument, CityEvent, Freeze, RunStatus, Transfer } from "./types.ts";
 
 // The city allows 10 requests a second for each run.
 const REQUESTS_PER_SECOND = 9;
@@ -86,6 +86,18 @@ export class CityRun {
 
   async connectBank(bank: string, token: string): Promise<void> {
     await this.#call(`/banks/${bank}/connect`, { method: "POST", body: { token } });
+  }
+
+  status(): Promise<RunStatus> {
+    return this.#json("");
+  }
+
+  action(id: string): Promise<CityAction> {
+    return this.#json(`/actions/${id}`);
+  }
+
+  freeze(id: string): Promise<Freeze> {
+    return this.#json(`/freezes/${id}`);
   }
 
   async inbox(after: number): Promise<CityEvent[]> {
