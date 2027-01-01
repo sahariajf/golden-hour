@@ -49,7 +49,8 @@ h1, h2, h3 { text-wrap: balance; line-height: 1.2; }
   @supports (animation-timeline: view()) {
     .genie {
       animation: genie-in linear backwards, genie-out linear forwards;
-      animation-timeline: view(), view();
+      /* On wide screens rows leave under the navbar, not at the top of the window. */
+      animation-timeline: view(block var(--covered) 0px), view(block var(--covered) 0px);
       /* At most 150px, so that a tall card on a phone is flat while you read it, and a short row as soon as you see all of it. */
       animation-range: entry 0% entry min(150px, 100% + 16px), exit max(100% - 150px, -16px) exit 100%;
     }
@@ -57,6 +58,8 @@ h1, h2, h3 { text-wrap: balance; line-height: 1.2; }
   }
 }
 .genie { scroll-margin-block: 80px; }
+:root { --navbar: 72px; --covered: 0px; }
+@media (min-width: 64rem) { :root { --covered: var(--navbar); } html { scroll-padding-top: var(--navbar); } }
 @keyframes genie-in {
   from { opacity: 0.2; transform: translateY(24px) scale(0.7, 0.6); clip-path: polygon(12% 0, 88% 0, 64% 100%, 36% 100%); }
   to { opacity: 1; transform: none; clip-path: polygon(-2% -10%, 102% -10%, 102% 110%, -2% 110%); }

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { Me } from "@/lib/types";
 import { Logo } from "./Logo";
-import { SignOutButton } from "./SignOutButton";
+import { Account } from "./Navbar";
 
 type Item = { href: string; text: string; icon: LucideIcon };
 
@@ -34,7 +34,7 @@ export function Sidebar({ me }: { me: Me }) {
     <header className="flex flex-col gap-4 bg-dusk p-4 text-white lg:sticky lg:top-0 lg:h-screen lg:w-[232px] lg:shrink-0 lg:gap-8 lg:py-6">
       <div className="flex items-center justify-between">
         <Logo />
-        <div className="lg:hidden"><SignOutButton variant="onDark" /></div>
+        <div className="lg:hidden"><Account me={me} /></div>
       </div>
       <nav aria-label="Main" className="grid grid-cols-2 gap-1 sm:flex lg:flex-col">
         {items[me.role].map(({ href, text, icon: Icon }) => (
@@ -49,13 +49,6 @@ export function Sidebar({ me }: { me: Me }) {
           </Link>
         ))}
       </nav>
-      <div className="hidden lg:mt-auto lg:flex lg:flex-col lg:gap-4">
-        <div className="px-3">
-          <p className="font-medium wrap-break-word">{me.name}</p>
-          <p className="text-sm text-white/80">{me.bank ?? "Admin"}</p>
-        </div>
-        <SignOutButton variant="onDark" className="justify-start" />
-      </div>
     </header>
   );
 }

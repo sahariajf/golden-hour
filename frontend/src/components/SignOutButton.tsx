@@ -5,7 +5,12 @@ import { useState } from "react";
 import { signOut } from "@/lib/session";
 import { Button } from "./ui/Button";
 
-export function SignOutButton(props: Pick<React.ComponentProps<typeof Button>, "variant" | "className">) {
+type Props = Pick<React.ComponentProps<typeof Button>, "variant" | "className"> & {
+  /** Only the icon on phones. */
+  compact?: boolean;
+};
+
+export function SignOutButton({ compact = false, ...props }: Props) {
   const [state, setState] = useState<"ready" | "busy" | "failed">("ready");
 
   async function leave() {
@@ -20,7 +25,7 @@ export function SignOutButton(props: Pick<React.ComponentProps<typeof Button>, "
   return (
     <Button {...props} disabled={state === "busy"} onClick={leave}>
       <LogOut size={20} aria-hidden />
-      <span aria-live="polite">{state === "failed" ? "Failed, try again" : "Sign out"}</span>
+      <span aria-live="polite" className={compact && state !== "failed" ? "max-sm:sr-only" : ""}>{state === "failed" ? "Failed, try again" : "Sign out"}</span>
     </Button>
   );
 }
