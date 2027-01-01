@@ -84,7 +84,7 @@ const releaseSchema = z.object({
   confidence,
   frozen_payment: z.string().nullable().describe("The id of the incoming transfer that was frozen. Usually it has exactly the frozen amount"),
   reason: z.string().describe("At most three short sentences"),
-  knows_recent_activity: z.boolean().nullable().describe("Only if the caller described recent activity: does it fit the records? Otherwise null"),
+  knows_recent_activity: z.boolean().nullable().describe("Only if the caller doesn't own the account: true if they named particular recent payments that are in recent_transfers, and nothing they said is wrong. False if it is vague, or anybody could guess it. Otherwise null"),
   unsure: z.array(z.string()),
   used_corrections: usedCorrections,
 });
@@ -100,6 +100,8 @@ export interface ReleaseQuestion {
   /** About the payment that was probably frozen. That it was frozen doesn't mean that it was stolen. */
   frozen_payment: AccountFacts["stolen_money_that_came"][number] | null;
   payments_with_the_frozen_amount: unknown;
+  /** Only if the caller doesn't own the account, to check what they know about it. */
+  recent_transfers: unknown;
   /** If our own system froze it: why. */
   why_it_was_frozen: string | null;
   officer_corrections: PastCorrection[];

@@ -13,9 +13,11 @@ import type { RunContext } from "../runs/context.ts";
 import { actionsOf, answersOf, HOLDS_MONEY, isAnswerComing, isWaiting, wasAsked, type CaseFile } from "./case-file.ts";
 import { closeCase, closingMinutes, type Outcome } from "./close.ts";
 import { recordUses } from "./corrections.ts";
+import { failsIdentity } from "./identity.ts";
 import { advanceAt } from "./wake.ts";
 
-const SIM_CHANGE_HOURS = 72;
+/** This many of the newest payments show whether a caller really knows the account. */
+const RECENT_TRANSFERS = 15;
 
 /** Someone wants frozen money back. Releases it only if the caller may ask, and the records support the story. */
 export async function advanceRelease(run: RunContext, file: CaseFile): Promise<void> {
@@ -33,11 +35,11 @@ export async function advanceRelease(run: RunContext, file: CaseFile): Promise<v
   if (lifted.length > 0 && freezes.length === 0) {
     const amount = lifted.length === 1 ? "The frozen money" : "All frozen amounts";
     const reason = (file.judgement as ReleaseJudgement | null)?.reason ?? "The records support the caller's explanation.";
-    return finish(run, file, "RELEASED", reason, [`${amount} in your account is free again. You can use it now.`, "We are sorry for the trouble."], [account.account_id]);
+    return finish(run, file, "RELEASED", reason, [owns ? `${amount} in your account is free again. You can use it now.` : `${amount} in the account you wrote about is free again. Its owner can use it now.`, "We are sorry for the trouble."], [account.account_id]);
   }
   if (freezes.length === 0) return finish(run, file, "REJECTED", "The account has no freeze any more.", ["There is no fraud freeze on the account now."], [account.account_id]);
 
-  if (!owns) return refuseStranger(run, file, account, freezes);
+  if (!owns) return checkStranger(run, file, account, freezes);
 
   if (await askAndWait(run, file, ["SOURCE_OF_MONEY"], "The bank's rule needs an explanation of where the money came from, and we compare it with the records.")) return;
   await decide(run, file, account, freezes, true);
@@ -54,9 +56,8 @@ async function findFrozenAccount(run: RunContext, file: CaseFile): Promise<FullA
 
 /**
  * The caller doesn't own the account. They need the code from its registered phone and must know what happened on it (City Notice 2).
- * After a recent SIM change the code proves nothing.
  */
-async function refuseStranger(run: RunContext, file: CaseFile, account: FullAccount, freezes: Freeze[]): Promise<void> {
+async function checkStranger(run: RunContext, file: CaseFile, account: FullAccount, freezes: Freeze[]): Promise<void> {
   const codes = actionsOf(file, "SEND_CODE");
   if (codes.length === 0) {
     await startAction(run, file, { type: "SEND_CODE", account_id: account.account_id }, { title: `Sent a one-time code to the phone registered on ${account.account_id}`, reason: "The caller doesn't own this account, so we need a full identity check.", documents: ["CN-02"] });
@@ -64,20 +65,24 @@ async function refuseStranger(run: RunContext, file: CaseFile, account: FullAcco
   if (codes.some(isWaiting)) return wait(run, file);
   if (await askAndWait(run, file, ["ONE_TIME_CODE", "RECENT_ACTIVITY", "SOURCE_OF_MONEY"], "A full identity check needs the code and knowledge of the account.")) return;
 
-  const sent = codes.at(-1)?.result?.code;
-  const given = file.evidence.find((item) => item.info === "ONE_TIME_CODE")?.text.match(/\d{4,8}/)?.[0];
-  const simChanged = account.sim_changed !== null && run.clock.now().getTime() - Date.parse(account.sim_changed) < SIM_CHANGE_HOURS * 3_600_000;
-  const knowsActivity = file.evidence.some((item) => item.info === "RECENT_ACTIVITY");
-  const codeIsRight = sent !== undefined && sent === given;
-  if (codeIsRight && knowsActivity && !simChanged) return decide(run, file, account, freezes, false);
-  const why = simChanged ? "The SIM was changed in the last 72 hours, so a code doesn't prove who is calling." : codeIsRight ? "The caller could not describe what happened on the account." : "The caller could not give the right code.";
+  const failure = failsIdentity({
+    sentCode: codes.at(-1)?.result?.code,
+    codeAnswer: file.evidence.find((item) => item.info === "ONE_TIME_CODE")?.text,
+    describedActivity: file.evidence.some((item) => item.info === "RECENT_ACTIVITY"),
+    simChanged: account.sim_changed,
+    now: run.clock.now(),
+  });
+  await (failure ? refuseStranger(run, file, account, failure) : decide(run, file, account, freezes, false));
+}
+
+async function refuseStranger(run: RunContext, file: CaseFile, account: FullAccount, why: string): Promise<void> {
   await finish(run, file, "RELEASE_REFUSED", `The caller doesn't own the account and did not pass the identity check. ${why}`, ["We could not complete the identity check, so we can't talk about this account or change anything.", "The owner of the account can write to us from their own app, or visit a branch with an identity card."], [account.account_id], ["CN-02"]);
 }
 
 async function decide(run: RunContext, file: CaseFile, account: FullAccount, freezes: Freeze[], owns: boolean): Promise<void> {
   const library = await libraryOfRun(run.runId);
   const release = rulesInForce(library.documents, account.bank, "RELEASE", cityDay(run.clock.now()), library.withdrawn)[0];
-  const transfers = await run.city.accountTransfers(account.account_id);
+  const transfers = (await run.city.accountTransfers(account.account_id)).toSorted((a, b) => Date.parse(b.at) - Date.parse(a.at));
   const amounts = new Set(freezes.map((freeze) => freeze.amount));
   const sameAmount = transfers.filter((transfer) => transfer.dir === "IN" && amounts.has(transfer.amount));
   const { stolen_money_that_came: frozenPayments, ...facts } = accountFacts({
@@ -98,6 +103,7 @@ async function decide(run: RunContext, file: CaseFile, account: FullAccount, fre
       account: facts,
       frozen_payment: frozenPayments[0] ?? null,
       payments_with_the_frozen_amount: sameAmount.slice(0, 8),
+      recent_transfers: owns ? null : transfers.slice(0, RECENT_TRANSFERS),
       why_it_was_frozen: await ourReason(run.runId, freezes),
       officer_corrections: corrections,
     },
@@ -118,9 +124,9 @@ async function decide(run: RunContext, file: CaseFile, account: FullAccount, fre
   await recordUses(run, file, corrections, judgement.used_corrections);
   await pool.query("UPDATE cases SET judgement = $2 WHERE id = $1", [file.id, judgement]);
 
-  const knows = owns || judgement.knows_recent_activity === true;
+  if (!owns && judgement.knows_recent_activity !== true) return refuseStranger(run, file, account, "What the caller said about the account doesn't fit its records.");
   const rejected = actionsOf(file, "RELEASE_FREEZE").filter((action) => action.result?.status === "REJECTED");
-  if (judgement.decision === "KEEP" || judgement.confidence === "UNSURE" || !knows || !release || rejected.length > 1) {
+  if (judgement.decision === "KEEP" || judgement.confidence === "UNSURE" || !release || rejected.length > 1) {
     const refusal = ["We checked your explanation with the bank records.", "We can't lift the freeze now, because the records don't confirm it yet.", "You can bring papers that show where the money came from to your bank."];
     return finish(run, file, "RELEASE_REFUSED", judgement.reason, refusal, [account.account_id], release ? [release.documentId] : [], judgement.unsure);
   }
