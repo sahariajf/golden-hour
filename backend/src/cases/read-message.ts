@@ -6,6 +6,7 @@ import type { RunContext } from "../runs/context.ts";
 
 const RECENT_MS = 36 * 60 * 60_000;
 const MOST_PAYMENTS = 15;
+const MOST_NAMED_TRANSFERS = 5;
 
 interface MessageToRead {
   message_id: string;
@@ -19,8 +20,8 @@ interface MessageToRead {
 /** Collects the records around a message, lets the AI read it, and keeps only transfers that really exist. */
 export async function readMessage(run: RunContext, message: MessageToRead, answers: UnderstandInput["answers"] = [], caseId?: number): Promise<Understanding> {
   const since = new Date(run.clock.now().getTime() - RECENT_MS).toISOString();
-  const [namedTransfer, accounts, recentPayments, openCases, files] = await Promise.all([
-    message.transfer_ref ? findTransfer(run, message.transfer_ref) : null,
+  const [namedTransfers, accounts, recentPayments, openCases, files] = await Promise.all([
+    Promise.all(namedIn(message).map((ref) => findTransfer(run, ref))).then((found) => found.filter((transfer) => transfer !== null)),
     Promise.all(message.customer.accounts.map((id) => run.city.account(id))),
     Promise.all(
       message.customer.accounts.map(async (account) => ({
@@ -32,10 +33,16 @@ export async function readMessage(run: RunContext, message: MessageToRead, answe
     Promise.all(message.attachments.map(async (file) => ({ id: file.id, name: file.name, content: await run.city.file(file.url) }))),
   ]);
   const understanding = await understand(
-    { text: message.text, bank: message.bank, customer: message.customer, namedTransfer, recentPayments, frozenOnOwnAccounts: frozen(accounts), openCases, answers, files },
+    { text: message.text, bank: message.bank, customer: message.customer, namedTransfers, recentPayments, frozenOnOwnAccounts: frozen(accounts), openCases, answers, files },
     { runId: run.runId, messageId: message.message_id, caseId },
   );
-  return { ...understanding, transfer_refs: await existing(run, understanding, namedTransfer) };
+  return { ...understanding, transfer_refs: await existing(run, understanding, message.transfer_ref) };
+}
+
+/** The transfer that came with the message, and ids in its text. A relative who reports a theft often only writes the id. */
+function namedIn({ transfer_ref, text }: MessageToRead): string[] {
+  const written = text.toUpperCase().match(/TX-\d+/g) ?? [];
+  return [...new Set([...(transfer_ref ? [transfer_ref] : []), ...written])].slice(0, MOST_NAMED_TRANSFERS);
 }
 
 export async function findTransfer(run: RunContext, ref: string): Promise<Transfer | null> {
@@ -47,9 +54,9 @@ export async function findTransfer(run: RunContext, ref: string): Promise<Transf
   }
 }
 
-async function existing(run: RunContext, understanding: Understanding, named: Transfer | null): Promise<string[]> {
+async function existing(run: RunContext, understanding: Understanding, sentWithIt: string | null): Promise<string[]> {
   const claimed = new Set(understanding.transfer_refs);
-  if (understanding.kind === "THEFT" && named) claimed.add(named.ref);
+  if (understanding.kind === "THEFT" && sentWithIt) claimed.add(sentWithIt);
   const found = await Promise.all([...claimed].map((ref) => findTransfer(run, ref)));
   return found.filter((transfer) => transfer !== null).map((transfer) => transfer.ref);
 }

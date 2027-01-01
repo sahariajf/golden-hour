@@ -43,14 +43,15 @@ Kinds:
 
 If someone claims a theft, choose THEFT even if you doubt it. Somebody else checks the records. Put your doubts in "contradictions".
 
-transfer_refs: use only ids from the named transfer, the files or the list of recent payments. If the writer names no transfer, pick the recent payment that clearly fits the amount, time and story. If none fits clearly, or several do, leave it empty. Never guess.
+transfer_refs: use only ids from the named transfers, the files or the list of recent payments. A relative may name a transfer of the victim. If the writer names no transfer, pick the recent payment that clearly fits the amount, time and story. If none fits clearly, or several do, leave it empty. Never guess.
 Banglish needs care: "ami chatro porai" means "I teach students", "koyta theke" means "from what time".`;
 
 export interface UnderstandInput {
   text: string;
   bank: string;
   customer: Customer;
-  namedTransfer: Transfer | null;
+  /** Transfers that the writer names, with the bank's own record of each. */
+  namedTransfers: Transfer[];
   recentPayments: { account: string; payments: AccountTransfer[] }[];
   frozenOnOwnAccounts: { account: string; amount: number }[];
   openCases: { label: string; title: string; summary: string; victims: string[]; transfers: string[]; accounts: string[] }[];
