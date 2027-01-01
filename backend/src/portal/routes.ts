@@ -7,6 +7,7 @@ import { endSession, signIn, signUp, startSession, whoIs } from "./accounts.ts";
 import { approveOfficer, listBanks, overview, setSuspended } from "./admin.ts";
 import { correctCase, listCases, listFreezes, oneCase, pickRun } from "./cases.ts";
 import { PortalError } from "./errors.ts";
+import { liveRun, startPractice } from "./live.ts";
 import { addNotice, changeNotice, listAnswers, listDocuments, listNotices, openDocument, removeNotice } from "./library.ts";
 import type { Me } from "./types.ts";
 
@@ -26,6 +27,7 @@ const correctionBody = z.object({
   account: z.string().max(30).optional(),
   reason: z.string().trim().min(10, "Explain in a sentence why it was wrong, so that we can learn from it.").max(1000),
 });
+const practiceBody = z.object({ problem: z.string().regex(/^[A-Za-z0-9-]{1,20}$/, "Choose a problem.") });
 const runQuery = z.object({ run: z.string().optional() });
 const idParam = z.object({ id: z.coerce.number().int().positive() });
 
@@ -93,6 +95,14 @@ export async function portal(server: FastifyInstance): Promise<void> {
   });
 
   server.get("/admin/overview", async (request) => overview(await admin(request), await runOf(request)));
+  server.get("/admin/live", async (request) => {
+    await admin(request);
+    return liveRun(await runOf(request));
+  });
+  server.post("/admin/practice", async (request, reply) => {
+    await admin(request);
+    return reply.code(201).send(await startPractice(read(practiceBody, request.body).problem));
+  });
   server.get("/admin/banks", async (request) => {
     await admin(request);
     return { items: await listBanks() };

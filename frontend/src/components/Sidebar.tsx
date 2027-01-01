@@ -1,6 +1,6 @@
 "use client";
 
-import { Building2, FileText, FolderOpen, LayoutDashboard, Megaphone, MessageCircleQuestion, Snowflake, type LucideIcon } from "lucide-react";
+import { Building2, FileText, FolderOpen, LayoutDashboard, Megaphone, MessageCircleQuestion, Snowflake, Timer, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { Me } from "@/lib/types";
@@ -12,6 +12,7 @@ type Item = { href: string; text: string; icon: LucideIcon };
 const items: Record<Me["role"], Item[]> = {
   ADMIN: [
     { href: "/admin", text: "Overview", icon: LayoutDashboard },
+    { href: "/admin/live", text: "Live run", icon: Timer },
     { href: "/admin/banks", text: "Banks", icon: Building2 },
     { href: "/admin/cases", text: "Cases", icon: FolderOpen },
     { href: "/admin/answers", text: "Questions", icon: MessageCircleQuestion },

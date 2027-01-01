@@ -79,6 +79,12 @@ export const library = {
   },
 };
 
+/** Starts a problem. The Evaluator allows this only to organizers. Returns the run's id in the city. */
+export async function startRun(problem: string, eventsUrl: string, secondsPerMinute: number): Promise<string> {
+  const body = { problem, team_url: eventsUrl, seconds_per_minute: secondsPerMinute };
+  return ((await (await send("library", "/v1/runs", { method: "POST", body })).json()) as { run_id: string }).run_id;
+}
+
 /** The city's API for one run. */
 export class CityRun {
   #run: string;
