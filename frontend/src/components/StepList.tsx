@@ -26,8 +26,8 @@ export function StepList({ steps, documentHref }: Props) {
         return (
           <li
             key={step.id}
-            className={`flex gap-3 py-4 ${arrivals.isNew(step.id) ? "arrive" : ""}`}
-            onAnimationEnd={() => arrivals.markSeen(step.id)}
+            className={`genie flex gap-3 py-4 ${arrivals.isNew(step.id) ? "arrive" : ""}`}
+            onAnimationEnd={({ animationName }) => animationName === "arrive" && arrivals.markSeen(step.id)}
           >
             <Icon size={20} aria-hidden className={`mt-0.5 shrink-0 ${failed ? "text-lost" : "text-muted"}`} />
             <div className="flex min-w-0 flex-col gap-1">

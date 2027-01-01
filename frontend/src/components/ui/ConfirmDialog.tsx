@@ -5,6 +5,7 @@ import { errorMessage } from "@/lib/api";
 import { Button } from "./Button";
 import { Dialog } from "./Dialog";
 import { ErrorState } from "./ErrorState";
+import { HoldButton } from "./HoldButton";
 
 type Props = { title: string; text: string; action: string; onConfirm: () => Promise<void>; onClose: () => void };
 
@@ -32,7 +33,7 @@ export function ConfirmDialog({ title, text, action, onConfirm, onClose }: Props
         {error && <ErrorState message={error} />}
         <div className="flex flex-wrap justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button variant="danger" disabled={busy} onClick={confirm}>{busy ? "Please wait" : action}</Button>
+          <HoldButton busy={busy} onConfirm={confirm}>{action}</HoldButton>
         </div>
       </div>
     </Dialog>

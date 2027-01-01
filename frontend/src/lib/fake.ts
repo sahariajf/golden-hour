@@ -41,6 +41,18 @@ const steps: Step[] = [
   step(5, "ERROR", "OHB did not answer the first request", { result: "Trying again" }),
 ];
 
+for (let id = 4; id <= 14; id++) {
+  summaries.push({
+    ...base, id, label: `K-${id}`, title: `Made-up closed case ${id}`, kind: "THEFT", state: "CLOSED",
+    outcome: (["RECOVERED", "PARTIAL", "LOST", "REJECTED"] as const)[id % 4], urgent: null, confidence: "SURE", unsure: [],
+    banks: ["NEON", "SKY"], stolen: id * 5000, frozen: id % 4 === 0 ? id * 5000 : 0, takenAsCash: 0, llmCostUsd: 0.003,
+  });
+}
+
+/** One city minute is 9 seconds. */
+const timed = (f: Freeze): Freeze =>
+  f.minutesLeft === null ? f : { ...f, minutesLeft: Math.max(0, f.minutesLeft - Math.floor((Date.now() - loadedAt) / 9000)) };
+
 function step(id: number, kind: Step["kind"], title: string, more: Partial<Step> = {}): Step {
   return {
     id, kind, title, cityTime: `2027-01-01T23:1${id}:00+06:00`, realTime: `2027-01-01T09:41:2${id}+06:00`,
@@ -49,7 +61,7 @@ function step(id: number, kind: Step["kind"], title: string, more: Partial<Step>
 }
 
 function detail(summary: CaseSummary, me: Me): CaseDetail {
-  const empty = { steps: [], accounts: [], transfers: [], messages: [], linkedCases: [], freezes: freezes.filter((f) => f.caseId === summary.id) };
+  const empty = { steps: [], accounts: [], transfers: [], messages: [], linkedCases: [], freezes: freezes.filter((f) => f.caseId === summary.id).map(timed) };
   if (summary.id !== 1) return { ...summary, ...empty };
   const sees = (bank: BankId) => me.role === "ADMIN" || me.bank === bank;
   const account = (id: string, bank: BankId, owner: string, remaining: number, frozen: number, isVictim = false) => ({
@@ -163,7 +175,7 @@ export async function fakeResponse(fullPath: string, method: string, body: unkno
     return save(data);
   }
   if (area === "runs") return { items: [{ id: 1, label: "R-1", status: "RUNNING", startedAt: base.openedAt }] satisfies Run[] };
-  if (area === "freezes") return { items: freezes.filter((f) => me.role === "ADMIN" || f.bank === me.bank) };
+  if (area === "freezes") return { items: freezes.filter((f) => me.role === "ADMIN" || f.bank === me.bank).map(timed) };
   if (area === "cases" && !second) return { items: cases };
   if (area === "documents" && !second) return { items: documents.map((d) => ({ ...d, body: null })) };
 
@@ -174,7 +186,7 @@ export async function fakeResponse(fullPath: string, method: string, body: unkno
 
 function overview(): AdminOverview {
   return {
-    openCases: 2, closedCases: 1, llmCostUsd: 0.022,
+    openCases: 2, closedCases: 12, llmCostUsd: 0.055,
     failures: [{ id: 1, at: base.updatedAt, what: "Freeze request to OHB", error: "No answer after 10 seconds", caseId: 1 }],
     activity: [
       { id: 2, at: base.updatedAt, title: "Asked NEON to freeze 50,000 in NB-4471", banks: ["NEON", "DOEL"], caseId: 1 },

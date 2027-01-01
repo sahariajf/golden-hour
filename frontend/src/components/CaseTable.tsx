@@ -21,7 +21,7 @@ export function CaseTable({ cases, shown, hrefOf }: Props) {
         <tr
           key={item.id}
           className={`${rowClass} ${item.urgent && urgent.isNew(item.id) ? "turn-urgent" : ""}`}
-          onAnimationEnd={() => urgent.markSeen(item.id)}
+          onAnimationEnd={({ animationName }) => animationName === "turn-urgent" && urgent.markSeen(item.id)}
         >
           <Cell className="md:w-[40%]">
             <div className="flex flex-col gap-2">

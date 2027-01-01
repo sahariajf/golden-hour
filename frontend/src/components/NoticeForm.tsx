@@ -38,7 +38,7 @@ export function NoticeForm({ notice, onSaved, onClose }: Props) {
         {error && <ErrorState message={error} />}
         <div className="flex flex-wrap justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button type="submit" disabled={busy}>{busy ? "Please wait" : "Save notice"}</Button>
+          <Button type="submit" progress={busy ? "busy" : null}>{busy ? "Please wait" : "Save notice"}</Button>
         </div>
       </form>
     </Dialog>

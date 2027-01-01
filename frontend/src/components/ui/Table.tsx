@@ -1,25 +1,29 @@
 type Props = { caption: string; head: string[]; children: React.ReactNode };
 
-/** A table on wide screens. Below 768 px each row becomes a card, and each Cell shows its own label. */
+/**
+ * A table where each row is its own card, so that the whole card can pour in while you scroll.
+ * Below 768 px the cells stand under each other, and each Cell shows its own label.
+ */
 export function Table({ caption, head, children }: Props) {
   return (
-    <div className="overflow-hidden rounded-panel border border-line bg-surface">
-      <table className="block w-full text-left md:table">
-        <caption className="sr-only">{caption}</caption>
-        <thead className="hidden border-b border-line text-sm text-muted md:table-header-group">
-          <tr>{head.map((text) => <th key={text} scope="col" className="px-4 py-3 font-medium">{text}</th>)}</tr>
-        </thead>
-        <tbody className="block divide-y divide-line md:table-row-group">{children}</tbody>
-      </table>
-    </div>
+    <table className="block w-full text-left md:-my-2 md:table md:border-separate md:border-spacing-x-0 md:border-spacing-y-2">
+      <caption className="sr-only">{caption}</caption>
+      <thead className="hidden text-sm text-muted md:table-header-group">
+        <tr>{head.map((text) => <th key={text} scope="col" className="px-4 pt-2 font-medium">{text}</th>)}</tr>
+      </thead>
+      <tbody className="flex flex-col gap-3 md:table-row-group">{children}</tbody>
+    </table>
   );
 }
 
-export const rowClass = "block px-4 py-3 hover:bg-page md:table-row md:h-14 md:p-0";
+export const rowClass =
+  "genie group block rounded-panel border border-line bg-surface px-4 py-3 md:table-row md:h-14 md:border-0 md:bg-transparent md:p-0";
 
 export function Cell({ label, children, className = "" }: { label?: string; children: React.ReactNode; className?: string }) {
   return (
-    <td className={`flex flex-wrap justify-between gap-x-4 py-1 md:table-cell md:px-4 md:py-3 md:align-top ${className}`}>
+    <td
+      className={`flex flex-wrap justify-between gap-x-4 py-1 md:table-cell md:border-y md:border-line md:bg-surface md:px-4 md:py-3 md:align-top md:first:rounded-l-panel md:first:border-l md:last:rounded-r-panel md:last:border-r md:group-hover:bg-page ${className}`}
+    >
       {label && <span className="text-muted md:hidden">{label}</span>}
       {children}
     </td>

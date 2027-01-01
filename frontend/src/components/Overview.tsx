@@ -15,7 +15,7 @@ export function Overview() {
   return (
     <>
       <PageTitle title="Overview"><RunMenu /></PageTitle>
-      <Loaded query={query}>
+      <Loaded query={query} shape="overview">
         {(data) => (
           <>
             <dl className="grid gap-4 rounded-panel border border-line bg-surface p-4 sm:grid-cols-3 sm:p-6">
@@ -28,7 +28,7 @@ export function Overview() {
                 {data.failures.length === 0 && <p className="text-muted">Nothing failed. Problems appear here with their reason.</p>}
                 <ul className="divide-y divide-line">
                   {data.failures.map((failure) => (
-                    <li key={failure.id} className="flex flex-col gap-1 py-3">
+                    <li key={failure.id} className="genie flex flex-col gap-1 py-3">
                       <p className="font-semibold text-lost">Failed: {failure.what}</p>
                       <p className="wrap-break-word">{failure.error}</p>
                       <Meta at={failure.at} caseId={failure.caseId} run={run} />
@@ -40,7 +40,7 @@ export function Overview() {
                 {data.activity.length === 0 && <p className="text-muted">No activity yet. Steps from all banks appear here.</p>}
                 <ul className="divide-y divide-line">
                   {data.activity.map((item) => (
-                    <li key={item.id} className="flex flex-col gap-1 py-3">
+                    <li key={item.id} className="genie flex flex-col gap-1 py-3">
                       <p className="font-medium wrap-break-word">{item.title}</p>
                       <Meta at={item.at} caseId={item.caseId} run={run} banks={item.banks} />
                     </li>

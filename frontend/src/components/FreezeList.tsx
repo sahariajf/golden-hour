@@ -5,14 +5,12 @@ import { formatTaka } from "@/lib/format";
 import { useList, useRunQuery } from "@/lib/hooks";
 import { FREEZE_KIND, FREEZE_STATUS } from "@/lib/labels";
 import type { Freeze } from "@/lib/types";
+import { ENDS_SOON, HourRing } from "./HourRing";
 import { PageTitle } from "./PageTitle";
 import { RunMenu } from "./RunMenu";
 import { Badge } from "./ui/Badge";
 import { Loaded } from "./ui/Loaded";
 import { Cell, rowClass, Table } from "./ui/Table";
-
-/** A temporary freeze lasts 30 city minutes, so at 10 it is nearly over. */
-const ENDS_SOON = 10;
 
 export function FreezeList() {
   const run = useRunQuery();
@@ -51,5 +49,10 @@ export function FreezeList() {
 function TimeLeft({ minutes }: { minutes: number | null }) {
   if (minutes === null) return <span className="text-muted">No end time</span>;
   const text = `${minutes} city ${minutes === 1 ? "minute" : "minutes"}`;
-  return minutes <= ENDS_SOON ? <Badge tone="urgent">Ends soon: {text}</Badge> : <>{text}</>;
+  return (
+    <span className="inline-flex items-center gap-3">
+      <HourRing minutes={minutes} />
+      {minutes <= ENDS_SOON ? <Badge tone="urgent">Ends soon: {text}</Badge> : text}
+    </span>
+  );
 }

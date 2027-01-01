@@ -7,6 +7,7 @@ import { useApi, useRunQuery } from "@/lib/hooks";
 import { HIDDEN } from "@/lib/labels";
 import type { CallerMessage, CaseDetail } from "@/lib/types";
 import { CaseBadges } from "./CaseBadges";
+import { GoldenHour } from "./HourRing";
 import { MoneyMap } from "./MoneyMap";
 import { ReasonPanel } from "./ReasonPanel";
 import { StepList } from "./StepList";
@@ -26,7 +27,7 @@ export function CaseView({ id, base }: Props) {
       <Link href={`${base}${run}`} className="inline-flex items-center gap-2 self-start font-medium text-primary hover:underline">
         <ArrowLeft size={20} aria-hidden />All cases
       </Link>
-      <Loaded query={query}>
+      <Loaded query={query} shape="case">
         {(item) => (
           <>
             <Header item={item} />
@@ -76,6 +77,7 @@ function Header({ item }: { item: CaseDetail }) {
         <h1 className="text-[28px] font-bold wrap-break-word">{item.title}</h1>
       </div>
       <CaseBadges item={item} />
+      <GoldenHour freezes={item.freezes} />
       <dl className="flex flex-wrap gap-x-12 gap-y-4">
         {amounts.map(({ text, value, colour }) => (
           <div key={text}>

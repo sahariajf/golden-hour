@@ -39,14 +39,48 @@ body { background: var(--color-page); color: var(--color-ink); }
 h1, h2, h3 { text-wrap: balance; line-height: 1.2; }
 :focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
 
+/*
+ * Genie scroll: a row pours out of the edge of the screen and is pulled back in as it leaves. Only the edges
+ * bend it, so what you read is always flat. The browser runs it without JavaScript, and a browser that can't
+ * shows plain rows. It stands before the other motion, so that "arrive" can take its place on a new row.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .genie {
+      animation: genie-in linear backwards, genie-out linear forwards;
+      animation-timeline: view(), view();
+      /* Lengths, not parts of the row: a tall card on a phone must stay flat while you read it. */
+      animation-range: entry 0% entry 150px, exit calc(100% - 150px) exit 100%;
+    }
+    .genie:focus-within { animation: none; }
+  }
+}
+.genie { scroll-margin-block: 80px; }
+@keyframes genie-in {
+  from { opacity: 0.2; transform: translateY(24px) scale(0.7, 0.6); clip-path: polygon(12% 0, 88% 0, 64% 100%, 36% 100%); }
+  to { opacity: 1; transform: none; clip-path: polygon(-2% -10%, 102% -10%, 102% 110%, -2% 110%); }
+}
+@keyframes genie-out {
+  from { opacity: 1; transform: none; clip-path: polygon(-2% -10%, 102% -10%, 102% 110%, -2% 110%); }
+  to { opacity: 0.2; transform: translateY(-24px) scale(0.7, 0.6); clip-path: polygon(36% 0, 64% 0, 88% 100%, 12% 100%); }
+}
+
 /* Motion. Each one explains something, and each plays once. */
+/* We can't know how far the server is, so the bar slows down and only an answer fills it. */
+.progress-busy { transform-origin: left; animation: progress-busy 8s cubic-bezier(0.1, 0.8, 0.2, 1) both; }
+.shimmer {
+  background: linear-gradient(100deg, var(--color-line) 35%, var(--color-page) 50%, var(--color-line) 65%) 0 0 / 300% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+@keyframes progress-busy { from { transform: scaleX(0); } to { transform: scaleX(0.9); } }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
 .rise { animation: rise 500ms var(--ease-out-soft) both; }
 .draw { stroke-dasharray: 1; animation: draw 700ms var(--ease-out-soft) both; }
 .appear { animation: appear 200ms ease-out both; }
 .travel { animation: travel 2.5s ease-in-out both; }
 .snap { animation: snap 300ms var(--ease-out-soft) 2s both; }
 .arrive { animation: arrive 600ms var(--ease-out-soft); }
-.turn-urgent { animation: turn-urgent 600ms ease-out; }
+.turn-urgent, .turn-urgent > td { animation: turn-urgent 600ms ease-out; }
 
 @keyframes rise { from { opacity: 0; transform: translateY(16px); } }
 @keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
@@ -67,5 +101,6 @@ dialog::backdrop { background: rgb(18 27 58 / 0.5); }
 @keyframes dialog-in { from { opacity: 0; transform: scale(0.97); } }
 
 @media (prefers-reduced-motion: reduce) {
+  .shimmer { animation: none; }
   *, ::before, ::after { animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 1ms !important; }
 }

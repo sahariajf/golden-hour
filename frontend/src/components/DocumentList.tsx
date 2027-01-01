@@ -34,8 +34,8 @@ export function DocumentList() {
               {shown.length === 0
                 ? <EmptyState>No document fits this search.</EmptyState>
                 : (
-                  <ul className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
-                    {shown.map((d) => <li key={d.id}><DocumentRow item={d} startOpen={d.id === asked} /></li>)}
+                  <ul className="flex flex-col gap-2">
+                    {shown.map((d) => <li key={d.id} className="genie overflow-clip rounded-panel border border-line bg-surface"><DocumentRow item={d} startOpen={d.id === asked} /></li>)}
                   </ul>
                 )}
             </>

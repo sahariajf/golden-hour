@@ -12,7 +12,7 @@ export function ChasePicture() {
   return (
     <svg
       viewBox="0 0 510 260"
-      className="mx-auto w-full max-w-sm lg:mx-0 lg:max-w-xl"
+      className="mx-auto w-full max-w-64 sm:max-w-sm lg:max-w-md"
       role="img"
       aria-label="Stolen money moves from the victim through two banks, and a freeze stops it before it becomes cash."
     >
