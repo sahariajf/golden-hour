@@ -1,5 +1,5 @@
 import { startAction } from "../actions/send.ts";
-import { judgeRelease, type TheftJudgement } from "../ai/judge.ts";
+import { judgeRelease, type ReleaseJudgement, type TheftJudgement } from "../ai/judge.ts";
 import { writeToCaller } from "../ai/write.ts";
 import type { AskInfo, Freeze, FullAccount } from "../city/types.ts";
 import { correctionsFor } from "../corrections/store.ts";
@@ -32,7 +32,8 @@ export async function advanceRelease(run: RunContext, file: CaseFile): Promise<v
   const freezes = account.freezes.filter((freeze) => HOLDS_MONEY.includes(freeze.status));
   if (lifted.length > 0 && freezes.length === 0) {
     const amount = lifted.length === 1 ? "The frozen money" : "All frozen amounts";
-    return finish(run, file, "RELEASED", "The records support the caller's explanation, so the freeze was lifted.", [`${amount} in your account is free again. You can use it now.`, "We are sorry for the trouble."], [account.account_id]);
+    const reason = (file.judgement as ReleaseJudgement | null)?.reason ?? "The records support the caller's explanation.";
+    return finish(run, file, "RELEASED", reason, [`${amount} in your account is free again. You can use it now.`, "We are sorry for the trouble."], [account.account_id]);
   }
   if (freezes.length === 0) return finish(run, file, "REJECTED", "The account has no freeze any more.", ["There is no fraud freeze on the account now."], [account.account_id]);
 
