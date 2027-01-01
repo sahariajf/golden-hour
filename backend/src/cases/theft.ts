@@ -19,7 +19,7 @@ import { linkVictims } from "./links.ts";
 import { closeCase, closingMinutes, latestClosing, type Outcome } from "./close.ts";
 import { confirmFreezes, freezeAccount, frozenAmount, releaseWrongFreezes, type FreezeContext } from "./freeze.ts";
 import { findTransfer, readMessage } from "./read-message.ts";
-import { advanceAt, hasNews } from "./wake.ts";
+import { advanceAt, advanceSoon, hasNews } from "./wake.ts";
 
 const WATCH_MINUTES = 30;
 const LOOK_AGAIN_MINUTES = 5;
@@ -317,8 +317,8 @@ async function closeOrWait(context: FreezeContext, trace: Trace, holding: Traced
   if (run.clock.now() < last && file.actions.some((action) => action.status === "STARTED" && action.type !== "WATCH_ACCOUNT" && action.ready_at !== null && action.ready_at < last)) {
     return advanceAt(run.runId, file.id, run.clock.toRealTime(last));
   }
-  // Closing is final, so we never close over something that has just arrived. That job looks at the case again.
-  if (await hasNews(file.id)) return;
+  // Closing is final, so we never close over something that has just arrived. It goes first, and then we look again.
+  if (await hasNews(file.id)) return advanceSoon(run.runId, file.id);
   const saved = frozenAmount(file, undefined, "PERMANENT");
   const outcome: Outcome = judgement.theft !== "YES" ? "REJECTED" : saved >= trace.stolen ? "RECOVERED" : saved > 0 ? "PARTIAL" : "LOST";
   await close(context, trace, judgement, outcome, [judgement.theft_reason, ...problems].join(" "));

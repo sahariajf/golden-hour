@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState, type FormEvent } from "react";
 import { api, errorMessage } from "@/lib/api";
 import { homeOf, startAgainAt } from "@/lib/session";
 import type { Me } from "@/lib/types";
@@ -13,6 +14,21 @@ type Props = { path: "/auth/login" | "/auth/signup"; action: string; children: R
 export function AuthForm({ path, action, children }: Props) {
   const [progress, setProgress] = useState<"busy" | "done" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const router = useRouter();
+
+  // Someone who is still signed in doesn't need this form. Not with useMe: it sends everyone else from /signup to /login.
+  useEffect(() => {
+    const leaveIfSignedIn = () => api<Me>("/auth/me").then((me) => router.replace(homeOf(me)), () => {});
+    // "Back" can show this page as it was left, without running the effect again.
+    const onReturn = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      setProgress(null);
+      leaveIfSignedIn();
+    };
+    leaveIfSignedIn();
+    window.addEventListener("pageshow", onReturn);
+    return () => window.removeEventListener("pageshow", onReturn);
+  }, [router]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
