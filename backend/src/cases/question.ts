@@ -19,8 +19,9 @@ export async function answerMessage(run: RunContext, message: MessageRow): Promi
 
   const today = cityDay(run.clock.now());
   const library = await libraryOfRun(run.runId);
-  const inForce = library.documents.filter((document) => document.effective <= today && !library.withdrawn.has(document.id) && !library.documents.some((other) => other.replaces === document.id && other.effective <= today));
-  const trusted = inForce.filter((document) => ["BCB", "DOEL", "NEON", "OHB", "SKY", "CITY"].includes(document.issuer));
+  // An announcement that starts later can still be the answer, such as a branch that moves next week.
+  const current = library.documents.filter((document) => !library.withdrawn.has(document.id) && !library.documents.some((other) => other.replaces === document.id && other.effective <= today));
+  const trusted = current.filter((document) => ["BCB", "DOEL", "NEON", "OHB", "SKY", "CITY"].includes(document.issuer));
   const catalogue = trusted.map((document) => `${document.id} | ${document.issuer} | ${document.effective} | ${document.title} | ${document.reading.summary}`).sort().join("\n");
   const notices = (await pool.query<{ id: number; title: string; text: string; updated_at: string }>("SELECT id, title, text, updated_at::text FROM notices WHERE bank = $1 ORDER BY id", [message.bank])).rows;
   const picked = await pickSources({ question: message.text, bank: message.bank, catalogue, notices }, about);

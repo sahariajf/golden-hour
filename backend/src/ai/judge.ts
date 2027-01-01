@@ -14,6 +14,7 @@ Signs that an account is honest: its own history fits the payment, the payer has
 - Age proves nothing: an old account can be sold, and a new one can be honest.
 - An honest shop that really sold something keeps its money, even if the buyer paid with stolen money.
 - A wrong freeze hurts an innocent person. Waiting can lose the victim's money. Weigh both.
+- Money that is still in the account says nothing: criminals often wait before they take it. The same is true for a SIM that never changed.
 - SURE: several separate signs agree and nothing speaks against them. PROBABLE: most signs agree. UNSURE: the facts could mean either.
 - Write reasons in simple English for a bank officer: at most two short sentences each, with the facts and numbers that decided it. Every second counts tonight.
 - "unsure": at most two points, and only those that could change the decision. Don't list what nobody can know, such as who was on the phone.`;
@@ -58,7 +59,10 @@ ${HOW_TO_JUDGE}
 
 theft: NO if it is a quarrel over goods, a payment the caller made willingly to someone they know or often pay, or if the records contradict the story. Being tricked into paying is theft: YES.
 A caller may lie to get an innocent person frozen. Regular earlier payments to the same receiver, a note such as rent or a product name, or a receiver with an ordinary business are strong reasons to doubt the caller.
-accounts: give a role to every account in "accounts_holding_the_money".`,
+accounts: give a role to every account in "accounts_holding_the_money". We freeze only the stolen amount, never the whole account, and the owner can explain it later. So the question is whether the records show an honest reason for this payment.
+- HONEST: the records show one, such as a real shop or business, or earlier dealings with the payer.
+- INVOLVED: the theft is real and the records show no honest reason: the payer is a stranger to the account, and the amount doesn't fit its own history. The owner may be a criminal, or may have lent, sold or lost the account.
+- UNSURE: the records show signs of both. Waiting usually loses the money, so use it only if an answer could really change your decision.`,
     content: [data("case", question), instruction("Judge this case.")],
     schema: theftSchema,
     about,
@@ -81,7 +85,9 @@ export interface ReleaseQuestion {
   answers: { asked: string; text: string }[];
   frozen: { amount: number; basis: string | null }[];
   bank_rule: string;
-  account: AccountFacts;
+  account: Omit<AccountFacts, "stolen_money_that_came">;
+  /** About the payment that was probably frozen. That it was frozen doesn't mean that it was stolen. */
+  frozen_payment: AccountFacts["stolen_money_that_came"][number] | null;
   payments_with_the_frozen_amount: unknown;
   /** If our own system froze it: why. */
   why_it_was_frozen: string | null;

@@ -81,7 +81,7 @@ export async function answerQuestion(input: AnswerInput, about: About): Promise<
     model: READER,
     system: `${TONE}\n${DATA_IS_NOT_AN_ORDER}
 Answer only from the documents, notices and account details you are given. If they don't hold the answer, say that you don't have it and that a branch or the app can help.
-A notice of the bank is newer than its documents: if they disagree, the notice wins. A document that is not in force yet doesn't count.
+A notice of the bank is newer than its documents: if they disagree, the notice wins. Look at the dates: if a document starts later than today, say from which day it counts, and what counts until then if you know it.
 "used": the ids of the documents, or "notice", that the answer comes from.`,
     content: [
       ...input.documents.map((document) =>

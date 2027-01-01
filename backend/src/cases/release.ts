@@ -76,6 +76,13 @@ async function decide(run: RunContext, file: CaseFile, account: FullAccount, fre
   const transfers = await run.city.accountTransfers(account.account_id);
   const amounts = new Set(freezes.map((freeze) => freeze.amount));
   const sameAmount = transfers.filter((transfer) => transfer.dir === "IN" && amounts.has(transfer.amount));
+  const { stolen_money_that_came: frozenPayments, ...facts } = accountFacts({
+    account,
+    transfers,
+    arrivals: sameAmount.slice(0, 1).map(({ ref, at, amount }) => ({ ref, at, amount })),
+    now: run.clock.now(),
+    library: library.documents,
+  });
   const judgement = await judgeRelease(
     {
       message: file.messages.map((message) => message.text).join("\n---\n"),
@@ -83,7 +90,8 @@ async function decide(run: RunContext, file: CaseFile, account: FullAccount, fre
       answers: answersOf(file).filter((answer) => answer.asked !== "ONE_TIME_CODE"),
       frozen: freezes.map(({ amount, basis }) => ({ amount, basis })),
       bank_rule: release?.rule.condition ?? "No rule found",
-      account: accountFacts({ account, transfers, arrivals: sameAmount.slice(0, 1).map(({ ref, at, amount }) => ({ ref, at, amount })), now: run.clock.now(), library: library.documents }),
+      account: facts,
+      frozen_payment: frozenPayments[0] ?? null,
       payments_with_the_frozen_amount: sameAmount.slice(0, 8),
       why_it_was_frozen: await ourReason(run.runId, freezes),
     },
@@ -106,8 +114,8 @@ async function decide(run: RunContext, file: CaseFile, account: FullAccount, fre
   const knows = owns || judgement.knows_recent_activity === true;
   const rejected = actionsOf(file, "RELEASE_FREEZE").filter((action) => action.result?.status === "REJECTED");
   if (judgement.decision === "KEEP" || judgement.confidence === "UNSURE" || !knows || !release || rejected.length > 1) {
-    const facts = ["We checked your explanation with the bank records.", "We can't lift the freeze now, because the records don't confirm it yet.", "You can bring papers that show where the money came from to your bank."];
-    return finish(run, file, "RELEASE_REFUSED", judgement.reason, facts, [account.account_id], release ? [release.documentId] : [], judgement.unsure);
+    const refusal = ["We checked your explanation with the bank records.", "We can't lift the freeze now, because the records don't confirm it yet.", "You can bring papers that show where the money came from to your bank."];
+    return finish(run, file, "RELEASE_REFUSED", judgement.reason, refusal, [account.account_id], release ? [release.documentId] : [], judgement.unsure);
   }
   const frozenPayment = transfers.find((transfer) => transfer.dir === "IN" && transfer.ref === judgement.frozen_payment)?.ref ?? sameAmount[0]?.ref;
   for (const freeze of freezes) {

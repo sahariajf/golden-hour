@@ -11,8 +11,11 @@ import { evidenceFor, kindsOf, pickEvidence, type EvidenceIds } from "./evidence
 
 /** A freeze takes about 6 city minutes, and one that starts later can't finish. */
 const MINUTES_FOR_A_FREEZE = 7;
-/** We renew a temporary freeze this long before it ends. */
-const RENEW_BEFORE_MINUTES = 9;
+/**
+ * We renew a temporary freeze after this part of its time. In a practice run a freeze ended after 19 minutes, although the
+ * document promised 30, and a renewal itself takes 6. So we don't wait for the last minutes.
+ */
+const RENEW_AFTER_PART = 1 / 3;
 const MOST_REJECTIONS = 4;
 
 const ASK_FOR: Partial<Record<EvidenceKind, AskInfo>> = { CALLER_STATEMENT: "HOW_IT_HAPPENED", POLICE_REPORT: "POLICE_REPORT" };
@@ -139,17 +142,18 @@ export async function confirmFreezes(context: FreezeContext, traced: TracedAccou
 
 async function renewIfEnding(context: FreezeContext, freeze: FreezeRow, arrivals: string[], ids: EvidenceIds): Promise<boolean> {
   const { run, file, library } = context;
-  if (!freeze.ends_at || freeze.kind !== "TEMPORARY") return false;
-  const minutes = (freeze.ends_at.getTime() - run.clock.now().getTime()) / 60_000;
+  if (!freeze.started_at || !freeze.ends_at || freeze.kind !== "TEMPORARY") return false;
+  const now = run.clock.now().getTime();
+  const isDue = now - freeze.started_at.getTime() >= (freeze.ends_at.getTime() - freeze.started_at.getTime()) * RENEW_AFTER_PART;
   const isRenewing = actionsOf(file, "REQUEST_FREEZE").some((action) => action.request.account_id === freeze.account_id && isWaiting(action));
   if (isRenewing) return true;
-  if (minutes > RENEW_BEFORE_MINUTES || run.clock.minutesLeft() < MINUTES_FOR_A_FREEZE) return false;
+  if (!isDue || run.clock.minutesLeft() < MINUTES_FOR_A_FREEZE) return false;
   const rule = rulesInForce(library.documents, freeze.bank, "FREEZE", cityDay(run.clock.now()), library.withdrawn).find((item) => item.rule.freeze_kind === "TEMPORARY");
   if (!rule || arrivals.length === 0) return false;
   const evidence = pickEvidence(rule.rule, freeze.amount, ids, false);
   await startAction(run, file, { type: "REQUEST_FREEZE", account_id: freeze.account_id, amount: freeze.amount, basis: rule.rule.cite, evidence }, {
     title: `Asked ${freeze.bank} to renew the temporary freeze on ${freeze.account_id}`,
-    reason: `It ends in ${Math.max(0, Math.round(minutes))} minutes, and we can't make it permanent yet.`,
+    reason: "We can't make it permanent yet, and it must not end before that.",
     documents: [rule.documentId],
     evidence,
   });

@@ -20,6 +20,12 @@ import { advanceAt } from "./wake.ts";
 
 const WATCH_MINUTES = 30;
 const LOOK_AGAIN_MINUTES = 5;
+/** City Notice 2: someone who doesn't own the account hears only that we got the report, and what to do next. */
+const ONLY_FOR_THE_OWNER = [
+  "We received the report.",
+  "We can talk about an account only with its owner. The owner can write to us from their own app.",
+  "If money was stolen, the owner should also file a police report (GD).",
+];
 const TK = (amount: number): string => `${amount.toLocaleString("en-US")} Tk`;
 
 /** Looks at a theft case as it stands now, and does whatever is next. Safe to call at any time. */
@@ -40,7 +46,11 @@ export async function advanceTheft(run: RunContext, file: CaseFile): Promise<voi
 
   const records = await lookUp(run, trace, own);
   const judgement = await judgeIfChanged(context, trace, holding, records);
-  if (judgement.theft === "NO") return close(context, trace, judgement, "REJECTED", judgement.theft_reason);
+  if (judgement.theft === "NO") {
+    // Nobody's money is at risk now, so we can wait for the caller's side of the story.
+    if (isAnswerComing(file, "HOW_IT_HAPPENED") && run.clock.minutesLeft() > closingMinutes(run)) return lookAgain(run, file);
+    return close(context, trace, judgement, "REJECTED", judgement.theft_reason);
+  }
 
   const problems: string[] = [];
   let waiting = false;
@@ -79,7 +89,9 @@ async function findStolenTransfer(run: RunContext, file: CaseFile): Promise<bool
     await advanceAt(run.runId, file.id, run.clock.toRealTime(new Date(run.clock.endsAt.getTime() - closingMinutes(run) * 60_000)));
     return false;
   }
-  const facts = ["We could not find the payment you describe in the bank records.", "Nothing was frozen.", "Please send the transaction id from your app or SMS, and we will look again."];
+  const facts = first.understanding.own_account
+    ? ["We could not find the payment you describe in the bank records.", "Nothing was frozen.", "Please send the transaction id from your app or SMS, and we will look again."]
+    : ONLY_FOR_THE_OWNER;
   await closeCase(run, file, {
     outcome: "REJECTED",
     messageToCaller: await writeToCaller({ language: first.understanding.language, message: first.text, facts }, { runId: run.runId, caseId: file.id }),
@@ -146,7 +158,8 @@ async function judgeIfChanged(context: FreezeContext, trace: Trace, holding: Tra
   const unsure = new Set(known?.accounts.filter((account) => account.role === "UNSURE").map((account) => account.account));
   const facts = JSON.stringify([
     file.messages.map((message) => message.message_id),
-    file.evidence.map((item) => item.evidence_id),
+    // A police report is a paper for the bank. It changes nothing about who is involved.
+    file.evidence.filter((item) => item.info !== "POLICE_REPORT").map((item) => item.evidence_id),
     holding.map((account) => [account.accountId, account.arrivals.map((arrival) => arrival.ref), unsure.has(account.accountId) ? records.get(account.accountId)?.transfers.length : 0]),
   ]);
   const hash = createHash("sha256").update(facts).digest("hex");
@@ -261,13 +274,18 @@ async function closeOrWait(context: FreezeContext, trace: Trace, holding: Traced
   // A bank can change its rule until the end, and a closed case can't confirm a freeze again. So a case with a freeze stays open.
   const holdsMoney = frozenAmount(file) > 0;
   if (!isLastMinute && (waiting || actionsRunning || undecided || holdsMoney)) {
-    const soon = new Date(run.clock.now().getTime() + LOOK_AGAIN_MINUTES * 60_000);
-    await advanceAt(run.runId, file.id, run.clock.toRealTime(soon < lastMinute ? soon : lastMinute));
-    return;
+    return lookAgain(run, file);
   }
   const saved = frozenAmount(file, undefined, "PERMANENT");
   const outcome: Outcome = judgement.theft !== "YES" ? "REJECTED" : saved >= trace.stolen ? "RECOVERED" : saved > 0 ? "PARTIAL" : "LOST";
   await close(context, trace, judgement, outcome, [judgement.theft_reason, ...problems].join(" "));
+}
+
+/** Comes back in a few minutes, and at the latest when it is time to close. */
+async function lookAgain(run: RunContext, file: CaseFile): Promise<void> {
+  const lastMinute = run.clock.endsAt.getTime() - closingMinutes(run) * 60_000;
+  const soon = run.clock.now().getTime() + LOOK_AGAIN_MINUTES * 60_000;
+  await advanceAt(run.runId, file.id, run.clock.toRealTime(new Date(Math.min(soon, lastMinute))));
 }
 
 async function close({ run, file, stolen }: FreezeContext, trace: Trace, judgement: TheftJudgement, outcome: Outcome, reason: string): Promise<void> {
@@ -288,7 +306,7 @@ async function close({ run, file, stolen }: FreezeContext, trace: Trace, judgeme
 
   /** Someone who doesn't own the account hears only that we got the report (City Notice 2). */
   function factsForCaller(): string[] {
-    if (!ownsIt) return ["We received the report and looked into it at once.", "We can talk about the details only with the owner of the account. The owner can write to us from their own app.", "The owner should also file a police report (GD)."];
+    if (!ownsIt) return ONLY_FOR_THE_OWNER;
     const lost = trace.stolen - saved;
     switch (outcome) {
       case "RECOVERED":

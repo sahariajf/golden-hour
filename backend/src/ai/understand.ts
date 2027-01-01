@@ -22,7 +22,7 @@ const understandingSchema = z.object({
   transfer_refs: z.array(z.string()).describe("The transfers that this message says were stolen"),
   amount: z.number().nullable(),
   how_it_happened_is_clear: z.boolean(),
-  same_case: z.string().nullable().describe("The label of an open case about the same theft"),
+  same_case: z.string().nullable().describe("The label of an open case about the same theft: the same victim and about the same amount. A relative or friend may report it too"),
   wants_account_details: z.boolean(),
   files: z.array(fileSchema),
   contradictions: z.array(z.string()).describe("Where the message or its files don't agree with the bank records"),
@@ -53,7 +53,7 @@ export interface UnderstandInput {
   namedTransfer: Transfer | null;
   recentPayments: { account: string; payments: AccountTransfer[] }[];
   frozenOnOwnAccounts: { account: string; amount: number }[];
-  openCases: { label: string; title: string; transfers: string[]; accounts: string[] }[];
+  openCases: { label: string; title: string; summary: string; victims: string[]; transfers: string[]; accounts: string[] }[];
   /** What the caller answered when we asked. */
   answers: { asked: string; text: string }[];
   files: { id: string; name: string; content: Buffer }[];

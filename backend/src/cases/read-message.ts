@@ -62,7 +62,8 @@ function frozen(accounts: Account[]): UnderstandInput["frozenOnOwnAccounts"] {
 
 async function listOpenCases(runId: number): Promise<UnderstandInput["openCases"]> {
   const { rows } = await pool.query(
-    `SELECT c.city_case_id AS label, c.title, c.theft_refs AS transfers, coalesce(array_agg(DISTINCT a) FILTER (WHERE a IS NOT NULL), '{}') AS accounts
+    `SELECT c.city_case_id AS label, c.title, c.theft_refs AS transfers, coalesce(array_agg(DISTINCT a) FILTER (WHERE a IS NOT NULL), '{}') AS accounts,
+            array_agg(DISTINCT m.customer->>'name') AS victims, min(c.summary) AS summary
      FROM cases c LEFT JOIN messages m ON m.case_id = c.id LEFT JOIN LATERAL jsonb_array_elements_text(m.customer->'accounts') a ON true
      WHERE c.run_id = $1 AND c.kind = 'THEFT' AND c.closed_at IS NULL GROUP BY c.id ORDER BY c.id`,
     [runId],
