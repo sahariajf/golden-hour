@@ -9,7 +9,7 @@ const tones = {
 
 export type Tone = keyof typeof tones;
 
-/** Always holds a word: colour alone never carries the meaning. */
+/** Always holds a word: colour alone never carries the meaning. The corners also fit two lines of text. */
 export function Badge({ tone = "neutral", children }: { tone?: Tone; children: React.ReactNode }) {
-  return <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-sm font-medium ${tones[tone]}`}>{children}</span>;
+  return <span className={`inline-flex items-center gap-2 rounded-[14px] px-3 py-1 text-sm font-medium ${tones[tone]}`}>{children}</span>;
 }

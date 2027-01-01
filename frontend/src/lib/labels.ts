@@ -1,5 +1,5 @@
 import type { Tone } from "@/components/ui/Badge";
-import type { BankId, CaseSummary, Confidence, Freeze, Me, Outcome, Run, Step } from "./types";
+import type { BankId, CaseSummary, Confidence, Freeze, Outcome, Run, Step } from "./types";
 
 type Label = { text: string; tone: Tone };
 
@@ -23,11 +23,17 @@ export const OUTCOME: Record<Outcome, Label> = {
   RELEASE_REFUSED: { text: "Freeze kept", tone: "frozen" },
 };
 
+/** The outcome says more than "Closed", so it takes its place. */
+export const statusOf = (c: CaseSummary): Label => (c.outcome ? OUTCOME[c.outcome] : STATE[c.state]);
+
 export const CONFIDENCE: Record<Confidence, Label> = {
   SURE: { text: "Sure", tone: "neutral" },
   PROBABLE: { text: "Probable", tone: "neutral" },
   UNSURE: { text: "Unsure", tone: "unsure" },
 };
+
+/** The same as a sentence, for people who see the list for the first time. */
+export const HOW_SURE: Record<Confidence, string> = { SURE: "AI is sure", PROBABLE: "AI is fairly sure", UNSURE: "AI is unsure" };
 
 export const FREEZE_STATUS: Record<Freeze["status"], Label> = {
   STARTING: { text: "Starting", tone: "neutral" },
@@ -46,12 +52,6 @@ export const STEP_KIND: Record<Step["kind"], string> = {
   ACTION: "Action",
   RESULT: "Result",
   ERROR: "Failed",
-};
-
-export const ACCESS: Record<Me["access"], Label> = {
-  PENDING: { text: "Waiting for approval", tone: "urgent" },
-  ACTIVE: { text: "Approved", tone: "good" },
-  SUSPENDED: { text: "Paused", tone: "lost" },
 };
 
 export const RUN_STATUS: Record<Run["status"], string> = { JOINING: "Starting", RUNNING: "Running", ENDED: "Ended" };

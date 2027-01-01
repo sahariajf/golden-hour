@@ -6,6 +6,8 @@ const styles = {
   dark: "bg-dusk text-white hover:bg-dusk-raised",
   secondary: "border border-field bg-surface text-ink hover:bg-page",
   danger: "bg-lost text-white hover:opacity-90",
+  /** Only on dark blue. */
+  gold: "bg-gold text-dusk hover:opacity-90 focus-visible:outline-white",
   onDark: "text-white hover:bg-dusk-raised focus-visible:outline-gold",
 };
 
