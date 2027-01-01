@@ -3,5 +3,5 @@ import { Overview } from "@/components/Overview";
 import { Skeleton } from "@/components/ui/Skeleton";
 
 export default function AdminPage() {
-  return <Suspense fallback={<Skeleton />}><Overview /></Suspense>;
+  return <Suspense fallback={<Skeleton shape="overview" />}><Overview /></Suspense>;
 }

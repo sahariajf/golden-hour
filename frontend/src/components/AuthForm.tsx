@@ -11,28 +11,30 @@ type Props = { path: "/auth/login" | "/auth/signup"; action: string; children: R
 
 /** Sends its fields by name, then opens the first page of this person. */
 export function AuthForm({ path, action, children }: Props) {
-  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState<"busy" | "done" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const body = Object.fromEntries(new FormData(event.currentTarget));
-    setBusy(true);
+    setProgress("busy");
     setError(null);
     try {
-      startAgainAt(homeOf(await api<Me>(path, { method: "POST", body })));
+      const me = await api<Me>(path, { method: "POST", body });
+      setProgress("done");
+      startAgainAt(homeOf(me));
     } catch (problem) {
       setError(errorMessage(problem));
-      setBusy(false);
+      setProgress(null);
     }
   }
 
   // "post" keeps the password out of the address if someone submits before the page is ready.
   return (
-    <form method="post" onSubmit={submit} className="flex flex-col gap-6">
+    <form method="post" onSubmit={submit} className="flex flex-col gap-5">
       {children}
       {error && <ErrorState message={error} />}
-      <Button type="submit" disabled={busy}>{busy ? "Please wait" : action}</Button>
+      <Button type="submit" variant="dark" progress={progress}>{progress === "busy" ? "Please wait" : progress === "done" ? "Done" : action}</Button>
     </form>
   );
 }

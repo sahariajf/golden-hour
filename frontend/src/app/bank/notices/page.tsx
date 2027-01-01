@@ -33,11 +33,12 @@ export default function NoticesPage() {
       <p className="text-muted">The AI reads these notices when it answers your customers.</p>
       <Loaded
         query={query}
+        shape="cards"
         isEmpty={({ items }) => items.length === 0}
         empty="No notices yet. Add one, and the AI uses it in its next answer."
       >
         {({ items }) => items.map((notice) => (
-          <Panel key={notice.id} title={notice.title}>
+          <Panel key={notice.id} className="genie" title={notice.title}>
             <p className="wrap-break-word whitespace-pre-wrap">{notice.text}</p>
             <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
               <p className="text-sm text-muted">Changed {formatTime(notice.updatedAt)}</p>
@@ -58,7 +59,7 @@ export default function NoticesPage() {
         <ConfirmDialog
           title="Remove this notice?"
           text={`"${open.notice.title}" will be deleted, and the AI stops using it.`}
-          action="Remove notice"
+          action="Hold to remove"
           onConfirm={() => remove(open.notice)}
           onClose={close}
         />

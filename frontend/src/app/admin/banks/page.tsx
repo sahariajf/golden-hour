@@ -42,14 +42,14 @@ export default function BanksPage() {
     <>
       <PageTitle title="Banks" />
       {error && <ErrorState message={error} />}
-      <Loaded query={query} isEmpty={({ items }) => items.length === 0} empty="No banks yet. The five banks appear here when the server is ready.">
+      <Loaded query={query} shape="cards" isEmpty={({ items }) => items.length === 0} empty="No banks yet. The five banks appear here when the server is ready.">
         {({ items }) => (
           <>
             <p className="text-muted">Officers waiting for approval: {items.reduce((sum, bank) => sum + waitingIn(bank), 0)}</p>
             {items.map((bank) => {
               const restore = `/admin/banks/${bank.id}/restore`;
               return (
-                <Panel key={bank.id}>
+                <Panel key={bank.id} className="genie">
                   <div className="flex flex-wrap items-center justify-between gap-4">
                     <div className="flex flex-wrap items-center gap-3">
                       <h2 className="text-xl font-semibold">{bank.name}</h2>
@@ -57,7 +57,7 @@ export default function BanksPage() {
                       {waitingIn(bank) > 0 && <Badge tone="urgent">{waitingIn(bank)} waiting</Badge>}
                     </div>
                     {bank.suspended
-                      ? <Button variant="secondary" disabled={busy === restore} onClick={() => run(restore)}>Restore {bank.id}</Button>
+                      ? <Button variant="secondary" progress={busy === restore ? "busy" : null} onClick={() => run(restore)}>Restore {bank.id}</Button>
                       : <Button variant="secondary" onClick={() => setSuspending(bank)}>Suspend {bank.id}</Button>}
                   </div>
                   {bank.officers.length === 0 && <p className="mt-4 text-muted">No officers yet. They appear here when they request access.</p>}
@@ -71,7 +71,7 @@ export default function BanksPage() {
                             <p className="text-sm wrap-break-word text-muted">{officer.email}</p>
                           </div>
                           {officer.access === "PENDING"
-                            ? <Button disabled={busy === approve} aria-label={`Approve ${officer.name}`} onClick={() => run(approve)}>Approve</Button>
+                            ? <Button progress={busy === approve ? "busy" : null} aria-label={`Approve ${officer.name}`} onClick={() => run(approve)}>Approve</Button>
                             : <Badge tone={ACCESS[officer.access].tone}>{ACCESS[officer.access].text}</Badge>}
                         </li>
                       );
@@ -87,7 +87,7 @@ export default function BanksPage() {
         <ConfirmDialog
           title={`Suspend ${suspending.name}?`}
           text="All officers of this bank lose access at once. You can restore the bank later."
-          action="Suspend bank"
+          action="Hold to suspend"
           onConfirm={() => post(`/admin/banks/${suspending.id}/suspend`)}
           onClose={() => setSuspending(null)}
         />

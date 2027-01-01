@@ -1,32 +1,83 @@
 "use client";
 
-import { useState } from "react";
+import { Play, Square } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { formatTaka, formatTime } from "@/lib/format";
 import { HIDDEN } from "@/lib/labels";
 import { layoutMoney, NODE } from "@/lib/money-map";
 import type { MapAccount, MapTransfer } from "@/lib/types";
+import { Button } from "./ui/Button";
 
-const nameOf = (id: string) => (id === "CASH" ? "cash" : id);
+const STEP_MS = 1800;
 
 export function MoneyMap({ accounts, transfers }: { accounts: MapAccount[]; transfers: MapTransfer[] }) {
   const { nodes, edges, width, height } = layoutMoney(accounts, transfers);
   // The first lines draw one after another. A line that comes later draws at once.
   const [firstOrder] = useState(() => new Map(edges.map((edge, order) => [edge.transfer.ref, order])));
-  const frozen = new Set(accounts.filter((a) => a.frozen > 0).map((a) => a.id));
+  const [replays, setReplays] = useState(0);
+  // While the story plays: the transfer it tells now. Null shows everything.
+  const [current, setCurrent] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (current === null) return;
+    const timer = setTimeout(() => setCurrent(current + 1 < edges.length ? current + 1 : null), STEP_MS);
+    return () => clearTimeout(timer);
+  }, [current, edges.length]);
+
+  // The map is often wider than the screen, so it follows the money.
+  const scroller = useRef<HTMLDivElement>(null);
+  const goal = nodes.find(({ account }) => current !== null && account.id === edges[current]?.transfer.to)?.x;
+  useEffect(() => {
+    const box = scroller.current;
+    if (!box || goal === undefined) return;
+    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    box.scrollTo({ left: goal + NODE.width / 2 - box.clientWidth / 2, behavior: calm ? "auto" : "smooth" });
+  }, [goal]);
+
+  const shown = current === null ? edges : edges.slice(0, current + 1);
+  const reached = new Set(shown.flatMap(({ transfer }) => [transfer.from, transfer.to]));
+  const told = current === null ? undefined : edges[current]?.transfer;
+
+  const byId = new Map(accounts.map((a) => [a.id, a]));
+  const nameOf = (id: string) => {
+    const account = byId.get(id);
+    if (!account || account.bank === "CASH") return "cash";
+    return `${account.isVictim ? "the victim's account" : "account"} ${id} at ${account.bank}`;
+  };
+  const tell = ({ at, amount, from, to }: MapTransfer) =>
+    to === "CASH"
+      ? `${formatTime(at)}: ${formatTaka(amount)} was taken out as cash from ${nameOf(from)}`
+      : `${formatTime(at)}: ${formatTaka(amount)} moved from ${nameOf(from)} to ${nameOf(to)}`;
+
   const colourOf = ({ to }: MapTransfer) =>
-    to === "CASH" ? "var(--color-lost)" : frozen.has(to) ? "var(--color-frozen-line)" : "var(--color-field)";
+    to === "CASH" ? "var(--color-lost)" : byId.get(to)?.frozen ? "var(--color-frozen-line)" : "var(--color-field)";
+
+  function toggle() {
+    if (current !== null) return setCurrent(null);
+    setReplays(replays + 1);
+    setCurrent(0);
+  }
 
   return (
     <>
-      <div className="overflow-x-auto pb-2" tabIndex={0} role="group" aria-label="Map of the money. Scroll sideways to see all of it.">
+      {edges.length > 0 && (
+        <div className="mb-4 flex flex-wrap items-center gap-4">
+          <Button variant="secondary" onClick={toggle}>
+            {current === null ? <Play size={20} aria-hidden /> : <Square size={20} aria-hidden />}
+            {current === null ? "Play what happened" : "Stop"}
+          </Button>
+          <p aria-live="polite" className="min-w-0 flex-1 basis-64 font-medium">{told && tell(told)}</p>
+        </div>
+      )}
+      <div ref={scroller} className="overflow-x-auto pb-2" tabIndex={0} role="group" aria-label="Map of the money. Scroll sideways to see all of it.">
         <div className="relative" style={{ width, height }}>
           <svg width={width} height={height} className="absolute inset-0" aria-hidden>
-            {edges.map((edge) => {
-              const delay = (firstOrder.get(edge.transfer.ref) ?? 0) * 260;
+            {shown.map((edge) => {
+              const delay = replays > 0 ? 0 : (firstOrder.get(edge.transfer.ref) ?? 0) * 260;
               const { x, y, pointsLeft } = edge.end;
               const size = pointsLeft ? 12 : -12;
               return (
-                <g key={edge.transfer.ref} style={{ color: colourOf(edge.transfer) }}>
+                <g key={`${replays}-${edge.transfer.ref}`} style={{ color: colourOf(edge.transfer) }}>
                   <path
                     d={edge.path} pathLength={1} fill="none" stroke="currentColor" strokeWidth={edge.width}
                     className="draw" style={{ animationDelay: `${delay}ms` }}
@@ -45,17 +96,17 @@ export function MoneyMap({ accounts, transfers }: { accounts: MapAccount[]; tran
             })}
           </svg>
           {nodes.map(({ account, x, y }) => (
-            <div key={account.id} className="absolute" style={{ left: x, top: y, ...NODE }}><Account account={account} /></div>
+            <div
+              key={account.id}
+              className={`absolute transition-opacity duration-500 ${current === null || reached.has(account.id) ? "" : "opacity-20"}`}
+              style={{ left: x, top: y, ...NODE }}
+            >
+              <Account account={account} />
+            </div>
           ))}
         </div>
       </div>
-      <ol className="sr-only">
-        {edges.map(({ transfer }) => (
-          <li key={transfer.ref}>
-            {formatTime(transfer.at)}: {formatTaka(transfer.amount)} from {nameOf(transfer.from)} to {nameOf(transfer.to)}
-          </li>
-        ))}
-      </ol>
+      <ol className="sr-only">{edges.map(({ transfer }) => <li key={transfer.ref}>{tell(transfer)}</li>)}</ol>
     </>
   );
 }
