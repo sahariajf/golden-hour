@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Golden Hour: front-end preview (sample data)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anek+Bangla:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* ---------- Tokens: the same values as in FRONTEND.md ---------- */
+:root {
+  --color-dusk: #121b3a;
+  --color-dusk-raised: #1d2a55;
+  --color-page: #f3f6fc;
+  --color-surface: #ffffff;
+  --color-line: #d9e0ee;
+  --color-field: #8490ab;
+  --color-ink: #17203a;
+  --color-muted: #55607a;
+  --color-primary: #2450d0;
+  --color-primary-dark: #1b3da3;
+  --color-gold: #ffb938;
+  --color-urgent: #855300;
+  --color-urgent-soft: #fff1cf;
+  --color-frozen: #0a6580;
+  --color-frozen-soft: #ddf3f9;
+  --color-lost: #b42f25;
+  --color-lost-soft: #fdeae7;
+  --color-good: #1a6f45;
+  --color-good-soft: #e2f5ea;
+  --color-unsure: #6339b5;
+  --color-unsure-soft: #efe9fc;
+  --radius-control: 10px;
+  --radius-panel: 16px;
+  --radius-hero: 28px;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+* { box-sizing: border-box; margin: 0; }
+body { font: 400 16px/1.5 "Anek Bangla", system-ui, sans-serif; color: var(--color-ink); background: var(--color-page); }
+h1, h2, h3 { line-height: 1.2; text-wrap: balance; }
+button, input { font: inherit; }
+:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
+.note { padding: 12px 24px; background: var(--color-urgent-soft); color: var(--color-urgent); font-size: 14px; }
+
+/* ---------- Sign in ---------- */
+.signin { min-height: 720px; padding: 32px; display: grid; place-items: center; background: #dfe7f7; }
+.signin-card { width: min(1080px, 100%); display: grid; grid-template-columns: 1.1fr 1fr; background: var(--color-surface); border-radius: var(--radius-hero); overflow: hidden; }
+.hero { position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: 32px; min-height: 600px; padding: 40px 40px 88px; color: #fff; overflow: hidden;
+  background: radial-gradient(90% 24% at 50% 106%, #ffb938 0%, #c8663f 40%, transparent 76%), linear-gradient(#121b3a 30%, #33306b 78%, #6a3f6d); }
+.brand { display: flex; align-items: center; gap: 12px; font-weight: 600; font-size: 18px; }
+.hero h1 { font-size: 40px; font-weight: 700; letter-spacing: -0.01em; max-width: 12em; }
+.hero p { margin-top: 12px; color: #fff; max-width: 34ch; }
+.trail-art { width: 100%; height: auto; }
+.trail-art text { font: 500 14px "Anek Bangla", sans-serif; fill: #dbe2f6; text-anchor: middle; }
+.form-side { display: flex; flex-direction: column; justify-content: center; padding: 48px; }
+.form-side h2 { font-size: 28px; }
+.form-side > p { margin: 8px 0 32px; color: var(--color-muted); }
+.field { display: grid; gap: 8px; margin-bottom: 20px; }
+.field label { font-weight: 500; }
+.field input { height: 48px; padding: 0 16px; border: 1px solid var(--color-field); border-radius: var(--radius-control); background: #fff; }
+.btn { height: 48px; padding: 0 20px; border: 0; border-radius: var(--radius-control); background: var(--color-primary); color: #fff; font-weight: 600; cursor: pointer; transition: background-color 150ms, scale 120ms; }
+.btn:hover { background: var(--color-primary-dark); }
+.btn:active { scale: 0.98; }
+.form-side a { color: var(--color-primary); }
+.form-side .foot { margin: 24px 0 0; color: var(--color-muted); }
+
+/* One short story, played once: money moves, then it is frozen before cash. */
+.rise { animation: rise 500ms var(--ease-out) both; animation-delay: calc(var(--i, 0) * 80ms); }
+.path-line { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 1400ms var(--ease-out) 400ms forwards; }
+.coin { offset-path: path("M50 50 H250 C290 50 290 110 330 110 H352"); animation: travel 1700ms cubic-bezier(0.45, 0, 0.55, 1) 500ms both; }
+.stop { transform-box: fill-box; transform-origin: center; animation: snap 380ms var(--ease-out) 2100ms both; }
+.stop-label { animation: fade 300ms 2300ms both; }
+@keyframes rise { from { opacity: 0; translate: 0 14px; } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+@keyframes travel { from { offset-distance: 0%; } to { offset-distance: 100%; } }
+@keyframes snap { from { opacity: 0; scale: 1 0; } }
+
+/* ---------- Bank portal ---------- */
+.portal { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 900px; margin-top: 48px; }
+.side { background: var(--color-dusk); color: #b9c4e6; padding: 24px 16px; display: flex; flex-direction: column; gap: 4px; }
+.side .brand { color: #fff; padding: 0 12px 24px; }
+.side a { display: block; padding: 10px 12px; border-radius: var(--radius-control); color: inherit; text-decoration: none; }
+.side a[aria-current] { background: var(--color-dusk-raised); color: #fff; font-weight: 600; box-shadow: inset 3px 0 var(--color-gold); }
+.side a:hover { color: #fff; }
+.main { padding: 32px; max-width: 1240px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-content: start; }
+.head { display: flex; flex-wrap: wrap; gap: 16px 24px; align-items: flex-start; justify-content: space-between; }
+.head h1 { font-size: 28px; }
+.head p { color: var(--color-muted); margin-top: 4px; }
+.badges { display: flex; flex-wrap: wrap; gap: 8px; }
+.badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 14px; font-weight: 600; white-space: nowrap; }
+.urgent { color: var(--color-urgent); background: var(--color-urgent-soft); }
+.frozen { color: var(--color-frozen); background: var(--color-frozen-soft); }
+.lost { color: var(--color-lost); background: var(--color-lost-soft); }
+.unsure { color: var(--color-unsure); background: var(--color-unsure-soft); }
+.panel { background: var(--color-surface); border: 1px solid var(--color-line); border-radius: var(--radius-panel); padding: 24px; }
+.panel h2 { font-size: 20px; margin-bottom: 16px; }
+.map { width: 100%; height: auto; }
+.map text { font: 500 14px "Anek Bangla", sans-serif; fill: var(--color-ink); }
+.map .small { fill: var(--color-muted); font-size: 13px; font-weight: 400; }
+.map .flow { fill: none; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 700ms var(--ease-out) calc(var(--i) * 260ms) forwards; }
+.cols { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+.steps { list-style: none; padding: 0; }
+.steps li { display: grid; grid-template-columns: 52px 14px 1fr; gap: 12px; padding-bottom: 20px; position: relative; }
+.steps time { color: var(--color-muted); font-size: 14px; line-height: 24px; font-variant-numeric: tabular-nums; }
+.steps i { width: 12px; height: 12px; margin-top: 6px; border-radius: 50%; background: var(--color-field); }
+.steps li:not(:last-child)::after { content: ""; position: absolute; left: 69px; top: 24px; bottom: 0; width: 2px; background: var(--color-line); }
+.steps .is-frozen i { background: #2aa9cc; } .steps .is-decision i { background: var(--color-primary); }
+.steps p { color: var(--color-muted); font-size: 15px; }
+.steps .new { animation: arrive 600ms var(--ease-out) both; }
+@keyframes arrive { from { opacity: 0; translate: 0 -10px; background: var(--color-urgent-soft); } }
+dl { display: grid; gap: 16px; } dt { font-weight: 600; } dd { margin: 4px 0 0; color: var(--color-muted); }
+.doubt { margin-top: 20px; padding: 14px 16px; border-radius: var(--radius-control); background: var(--color-unsure-soft); color: var(--color-unsure); }
+.chip { display: inline-block; margin: 0 6px 6px 0; padding: 2px 8px; border: 1px solid var(--color-line); border-radius: 6px; color: var(--color-ink); font-size: 14px; }
+
+@media (max-width: 860px) {
+  .signin { padding: 0; } .signin-card, .cols, .portal { grid-template-columns: minmax(0, 1fr); } .signin-card { border-radius: 0; }
+  .hero { min-height: 0; padding: 24px 24px 72px; } .hero h1 { font-size: 30px; } .form-side { padding: 32px 24px; order: -1; } .main { padding: 20px 16px; }
+  .portal { min-height: 0; } .side { flex-direction: row; overflow-x: auto; padding: 8px 16px; } .side .brand { display: none; } .side a[aria-current] { box-shadow: inset 0 -3px var(--color-gold); }
+  .map-scroll { overflow-x: auto; } .map { min-width: 680px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 1ms !important; }
+}
+</style>
+</head>
+<body>
+<p class="note">Preview with made-up data, for the front-end team. It is not part of the product.</p>
+
+<section class="signin">
+  <div class="signin-card">
+    <div class="hero">
+      <div class="brand rise"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="13" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="3"/><path d="M15 2a13 13 0 0 1 13 13" fill="none" stroke="#ffb938" stroke-width="3" stroke-linecap="round"/><path d="M15 8v7l5 3" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Golden Hour</div>
+      <svg class="trail-art" viewBox="0 0 460 170" role="img" aria-label="Stolen money moves between banks and is frozen before it becomes cash">
+        <path class="path-line" pathLength="1" d="M50 50 H250 C290 50 290 110 330 110 H352" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="3"/>
+        <path d="M376 110 H410" stroke="#fff" stroke-opacity=".25" stroke-width="3" stroke-dasharray="4 7"/>
+        <g fill="#1d2a55" stroke="#fff" stroke-width="2"><circle cx="50" cy="50" r="13"/><circle cx="150" cy="50" r="13"/><circle cx="250" cy="50" r="13"/></g>
+        <circle cx="422" cy="110" r="13" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="2" stroke-dasharray="4 4"/>
+        <circle class="coin" r="9" fill="#ffb938"/>
+        <rect class="stop" x="361" y="84" width="8" height="52" rx="4" fill="#7fe0fa"/>
+        <text x="50" y="88">Victim</text><text x="150" y="88">Bank 1</text><text x="250" y="88">Bank 2</text><text x="422" y="148">Cash</text><text class="stop-label" x="365" y="72" style="fill:#a9ecfd;font-weight:600">Frozen</text>
+      </svg>
+      <div><h1 class="rise" style="--i:1">Stop stolen money before it becomes cash.</h1><p class="rise" style="--i:2">One service that follows the money across all five banks of Byte City.</p></div>
+    </div>
+    <form class="form-side" onsubmit="return false">
+      <h2>Sign in</h2><p>For bank fraud officers and the Golden Hour team.</p>
+      <div class="field"><label for="email">Email</label><input id="email" name="email" type="email" autocomplete="username" spellcheck="false" required></div>
+      <div class="field"><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required></div>
+      <button class="btn">Sign in</button>
+      <p class="foot">New bank officer? <a href="#">Request access</a></p>
+    </form>
+  </div>
+</section>
+
+<section class="portal">
+  <nav class="side" aria-label="Main"><div class="brand">Byte City Bank</div><a href="#" aria-current="page">Cases</a><a href="#">Freezes</a><a href="#">Notices</a><a href="#">Documents</a></nav>
+  <main class="main">
+    <header class="head"><div><h1>Case K-4: 85,000 Tk taken after a fake bank call</h1><p>Opened at 23:10, reported through Byte City Bank. AI cost $0.031</p></div><div class="badges"><span class="badge urgent">Freeze ends in 12 min</span><span class="badge unsure">Unsure</span></div></header>
+    <section class="panel"><h2>Where the money went</h2><div class="map-scroll">
+      <svg class="map" viewBox="0 0 900 220" role="img" aria-label="85,000 Tk went from Byte City Bank to one account. 50,000 Tk is frozen at Neon Bank. 30,000 Tk was taken as cash from Doel Wallet.">
+        <path class="flow" style="--i:0" pathLength="1" d="M170 110 H330" stroke="#aeb9d3" stroke-width="17"/>
+        <path class="flow" style="--i:1" pathLength="1" d="M490 104 C560 104 560 50 640 50" stroke="#2aa9cc" stroke-width="10"/>
+        <path class="flow" style="--i:1" pathLength="1" d="M490 116 C560 116 560 170 640 170" stroke="#aeb9d3" stroke-width="7"/>
+        <path class="flow" style="--i:2" pathLength="1" d="M800 170 H838" stroke="#d6564b" stroke-width="6"/>
+        <g fill="#fff" stroke="#d9e0ee"><rect x="10" y="80" width="160" height="60" rx="10"/><rect x="330" y="80" width="160" height="60" rx="10"/><rect x="640" y="140" width="160" height="60" rx="10"/></g>
+        <rect x="640" y="20" width="160" height="60" rx="10" fill="#ddf3f9" stroke="#2aa9cc" stroke-width="2"/>
+        <text x="26" y="106">Victim</text><text class="small" x="26" y="126">Byte City, BC-1029</text>
+        <text x="346" y="106">5,000 Tk left</text><text class="small" x="346" y="126">Byte City, BC-2207</text>
+        <text x="656" y="46" style="fill:#0a6580;font-weight:700">50,000 Tk frozen</text><text class="small" x="656" y="66">Neon, NB-4471</text>
+        <text x="656" y="166">Passed through</text><text class="small" x="656" y="186">Doel, DW-0090</text>
+        <text x="226" y="96">85,000</text><text x="846" y="166" style="fill:#b42f25">30,000</text><text class="small" x="846" y="186">Cash</text>
+      </svg></div></section>
+    <div class="cols">
+      <section class="panel"><h2>What happened, step by step</h2><ol class="steps">
+        <li class="is-frozen new"><time>23:21</time><i></i><div><strong>Neon Bank accepted a temporary freeze of 50,000 Tk</strong><p>It lasts 30 minutes unless we confirm it.</p></div></li>
+        <li class="is-decision"><time>23:15</time><i></i><div><strong>Decided to freeze NB-4471</strong><p>The money arrived three minutes after the theft, and two other strangers paid this account tonight.</p></div></li>
+        <li><time>23:15</time><i></i><div><strong>Caller answered: how it happened</strong><p>&ldquo;ব্যাংক থেকে ফোন করে কোড চেয়েছিল।&rdquo;</p></div></li>
+        <li><time>23:10</time><i></i><div><strong>Followed the money to three accounts</strong></div></li></ol></section>
+      <section class="panel"><h2>Why we did this</h2><dl><div><dt>Rule used</dt><dd><a href="#" style="color:var(--color-primary)">NB-C14, Temporary freezes</a></dd></div><div><dt>Evidence</dt><dd><span class="chip">TX-6048556</span><span class="chip">ST-1</span></dd></div></dl><p class="doubt"><strong>We are unsure about one thing.</strong> There is no police report yet, and Neon needs one to make this freeze permanent.</p></section>
+    </div>
+  </main>
+</section>
+</body>
+</html>
