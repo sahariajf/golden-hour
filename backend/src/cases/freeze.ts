@@ -7,7 +7,8 @@ import type { EvidenceKind } from "../rules/types.ts";
 import { cityDay, cityTimeOfDay } from "../runs/clock.ts";
 import type { RunContext } from "../runs/context.ts";
 import type { TracedAccount } from "../trace/tracer.ts";
-import { actionsOf, HOLDS_MONEY, isWaiting, wasAsked, type CaseFile, type FreezeRow } from "./case-file.ts";
+import { callerToAsk, wasAsked } from "./callers.ts";
+import { actionsOf, HOLDS_MONEY, isAnswerComing, isWaiting, type CaseFile, type FreezeRow } from "./case-file.ts";
 import { closingMinutes } from "./close.ts";
 import { evidenceFor, kindsOf, pickEvidence, type EvidenceIds } from "./evidence.ts";
 
@@ -200,14 +201,14 @@ async function askForMissing({ run, file }: FreezeContext, missing: EvidenceKind
   let coming = false;
   for (const info of new Set(missing.flatMap((kind) => ASK_FOR[kind] ?? []))) {
     if (!wasAsked(file, info)) {
-      await startAction(run, file, { type: "ASK_CALLER", info, message_id: file.messages[0]!.message_id }, {
+      await startAction(run, file, { type: "ASK_CALLER", info, message_id: callerToAsk(file).message_id }, {
         title: `Asked the caller for ${info.toLowerCase().replaceAll("_", " ")}`,
         reason: `The bank's rule needs it: ${rule.condition}`,
         documents: [documentId],
       });
       coming = true;
     } else {
-      coming ||= !file.evidence.some((item) => item.info === info) && actionsOf(file, "ASK_CALLER").some((action) => action.request.info === info && (isWaiting(action) || action.result?.status === "LATER"));
+      coming ||= isAnswerComing(file, info);
     }
   }
   return coming;

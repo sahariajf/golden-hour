@@ -98,11 +98,6 @@ export function actionsOf<T extends ActionRequest["type"]>(file: CaseFile, type:
   return file.actions.filter((action) => action.type === type) as (ActionRow & { request: Extract<ActionRequest, { type: T }> })[];
 }
 
-/** Did we already ask for this, whatever the answer was? */
-export function wasAsked(file: CaseFile, info: AskInfo): boolean {
-  return actionsOf(file, "ASK_CALLER").some((action) => action.request.info === info && action.status !== "FAILED");
-}
-
 /** Is an answer still on its way? */
 export function isAnswerComing(file: CaseFile, info: AskInfo): boolean {
   const answered = file.evidence.some((item) => item.info === info);

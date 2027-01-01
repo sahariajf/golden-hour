@@ -5,7 +5,7 @@ import { refuseOther } from "../cases/other.ts";
 import { answerMessage } from "../cases/question.ts";
 import { readMessage } from "../cases/read-message.ts";
 import { advanceRelease } from "../cases/release.ts";
-import { advanceTheft } from "../cases/theft.ts";
+import { advanceTheft, confirmAfterClosing } from "../cases/theft.ts";
 import { advanceSoon, caseLane } from "../cases/wake.ts";
 import { CityError, CityRun } from "../city/client.ts";
 import type { ActionResult, CityEvent, EventOf } from "../city/types.ts";
@@ -94,14 +94,18 @@ async function changeRule(event: EventOf<"RULE_CHANGE">, runId: number, cityRunI
   });
   const reading = await readChangedDocument(event.document.id, runId);
   await recordStep({ runId, cityTime: event.at, kind: "EVENT", title: `${event.bank} replaced ${event.withdrawn} with ${event.document.id}`, result: reading.rules.map((rule) => `${rule.action}: ${rule.condition}`).join("\n"), documents: [event.withdrawn, event.document.id] });
-  const { rows } = await pool.query<{ id: number }>("SELECT id FROM cases WHERE run_id = $1 AND closed_at IS NULL", [runId]);
+  const { rows } = await pool.query<{ id: number }>(
+    "SELECT id FROM cases c WHERE run_id = $1 AND (closed_at IS NULL OR EXISTS (SELECT 1 FROM freezes f WHERE f.case_id = c.id AND f.status = 'UNDER_REVIEW'))",
+    [runId],
+  );
   for (const open of rows) await advanceSoon(runId, open.id);
 }
 
 async function advance(job: Job): Promise<void> {
   const file = await loadCase(job.payload.caseId as number);
-  if (file.closed_at) return;
+  if (file.closed_at && file.kind !== "THEFT") return;
   const run = await runContext(job.run_id);
+  if (file.closed_at) return confirmAfterClosing(run, file);
   if (file.kind === "THEFT") await advanceTheft(run, file);
   else if (file.kind === "RELEASE") await advanceRelease(run, file);
   else await refuseOther(run, file);

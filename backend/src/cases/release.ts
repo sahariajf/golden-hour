@@ -10,7 +10,8 @@ import { isBeingRead, neededEvidence, rulesInForce, type RuleInForce } from "../
 import { libraryOfRun } from "../rules/library.ts";
 import { cityDay } from "../runs/clock.ts";
 import type { RunContext } from "../runs/context.ts";
-import { actionsOf, answersOf, HOLDS_MONEY, isAnswerComing, isWaiting, wasAsked, type CaseFile } from "./case-file.ts";
+import { wasAsked } from "./callers.ts";
+import { actionsOf, answersOf, HOLDS_MONEY, isAnswerComing, isWaiting, type CaseFile } from "./case-file.ts";
 import { closeCase, closingMinutes, type Outcome } from "./close.ts";
 import { recordUses } from "./corrections.ts";
 import { failsIdentity } from "./identity.ts";

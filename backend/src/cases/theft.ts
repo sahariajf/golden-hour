@@ -13,7 +13,8 @@ import { cityDay } from "../runs/clock.ts";
 import type { RunContext } from "../runs/context.ts";
 import type { Arrival, Lock } from "../trace/ledger.ts";
 import { traceMoney, type Trace, type TracedAccount } from "../trace/tracer.ts";
-import { actionsOf, answersOf, HOLDS_MONEY, isAnswerComing, isWaiting, wasAsked, type CaseFile } from "./case-file.ts";
+import { callerToAsk, wasAsked } from "./callers.ts";
+import { actionsOf, answersOf, HOLDS_MONEY, isAnswerComing, isWaiting, type CaseFile } from "./case-file.ts";
 import { recordUses } from "./corrections.ts";
 import { linkVictims } from "./links.ts";
 import { closeCase, closingMinutes, latestClosing, type Outcome } from "./close.ts";
@@ -92,7 +93,7 @@ async function findStolenTransfer(run: RunContext, file: CaseFile): Promise<bool
   }
   const questions = ["TRANSACTION_ID", "AMOUNT_AND_TIME", "RECIPIENT"] as const;
   for (const info of questions.filter((item) => !wasAsked(file, item))) {
-    await startAction(run, file, { type: "ASK_CALLER", info, message_id: first.message_id }, { title: `Asked the caller for ${info.toLowerCase().replaceAll("_", " ")}`, reason: "We can't tell yet which payment they mean." });
+    await startAction(run, file, { type: "ASK_CALLER", info, message_id: callerToAsk(file).message_id }, { title: `Asked the caller for ${info.toLowerCase().replaceAll("_", " ")}`, reason: "We can't tell yet which payment they mean." });
   }
   const coming = questions.some((info) => isAnswerComing(file, info));
   if (coming && run.clock.minutesLeft() > closingMinutes(run)) {
@@ -157,7 +158,7 @@ async function askEarly({ run, file, library }: FreezeContext, holding: TracedAc
   });
   const unclear = file.messages.every((message) => !message.understanding.how_it_happened_is_clear);
   if (!needs && !unclear) return;
-  await startAction(run, file, { type: "ASK_CALLER", info: "HOW_IT_HAPPENED", message_id: file.messages[0]!.message_id }, {
+  await startAction(run, file, { type: "ASK_CALLER", info: "HOW_IT_HAPPENED", message_id: callerToAsk(file).message_id }, {
     title: "Asked the caller how it happened",
     reason: needs ? "The bank that holds the money needs the caller's statement. An answer takes time, so we ask now." : "The message doesn't say how the money was taken.",
   });
@@ -266,12 +267,19 @@ async function recordLinks(run: RunContext, file: CaseFile): Promise<void> {
   }
 }
 
+/** A bank changed its rule after we closed the case. Its freeze counts only if we confirm it under the new rule, and the city allows that. */
+export async function confirmAfterClosing(run: RunContext, file: CaseFile): Promise<void> {
+  if (!file.trace || !file.freezes.some((freeze) => freeze.status === "UNDER_REVIEW")) return;
+  const stolen = (await Promise.all(file.theft_refs.map((ref) => findTransfer(run, ref)))).filter((transfer) => transfer !== null);
+  await confirmFreezes({ run, file, library: await libraryOfRun(run.runId), stolen }, file.trace.accounts);
+}
+
 /** Watches accounts where money may still move, and asks for the story if it could change our mind. */
 async function watchAndAsk({ run, file }: FreezeContext, holding: TracedAccount[], records: Map<string, AccountRecord>, judgement: TheftJudgement): Promise<boolean> {
   let waiting = false;
   if (judgement.theft === "UNSURE" || judgement.ask_how_it_happened) {
     if (!wasAsked(file, "HOW_IT_HAPPENED")) {
-      await startAction(run, file, { type: "ASK_CALLER", info: "HOW_IT_HAPPENED", message_id: file.messages[0]!.message_id }, { title: "Asked the caller how it happened", reason: "Their story could change our decision.", unsure: judgement.unsure });
+      await startAction(run, file, { type: "ASK_CALLER", info: "HOW_IT_HAPPENED", message_id: callerToAsk(file).message_id }, { title: "Asked the caller how it happened", reason: "Their story could change our decision.", unsure: judgement.unsure });
     }
     waiting = isAnswerComing(file, "HOW_IT_HAPPENED");
   }
@@ -310,7 +318,7 @@ async function closeOrWait(context: FreezeContext, trace: Trace, holding: Traced
     const verdict = judgement.accounts.find((item) => item.account === account.accountId);
     return verdict?.role === "UNSURE" || verdict?.confidence === "UNSURE";
   });
-  // A bank can change its rule until the end, and a closed case can't confirm a freeze again. So a case with a freeze stays open.
+  // A bank can change its rule until the end, and a case that is still open can react to everything. So a case with a freeze stays open.
   const holdsMoney = frozenAmount(file) > 0;
   if (!isLastMinute && (waiting || actionsRunning || undecided || holdsMoney)) {
     return lookAgain(run, file);
