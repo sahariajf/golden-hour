@@ -1,5 +1,6 @@
 import { readDocument } from "../ai/read-document.ts";
 import { pool } from "../db/pool.ts";
+import { AwayError } from "../worker/away.ts";
 import type { DocumentReading, ReadDocument } from "./types.ts";
 
 interface DocumentRow {
@@ -55,16 +56,24 @@ export async function readChangedDocument(documentId: string, runId: number): Pr
 export interface RunLibrary {
   documents: ReadDocument[];
   withdrawn: Set<string>;
+  /** Issuers of documents that changed in this run and that the AI has not read yet. For the moment we don't know their rules. */
+  beingRead: Set<string>;
 }
 
 /** All documents as they stand in one run. */
 export async function libraryOfRun(runId: number): Promise<RunLibrary> {
-  if (shared.length === 0) throw new Error("The bank documents are not ready yet");
+  // At the first start the AI needs about a minute for the documents. Work that comes earlier waits for them.
+  if (shared.length === 0) throw new AwayError("The bank documents are not ready yet");
   const changed = await loadReadings("d.run_id = $1", [runId]);
   const { rows } = await pool.query<{ document_id: string }>("SELECT document_id FROM withdrawn_documents WHERE run_id = $1", [runId]);
+  const unread = await pool.query<{ issuer: string }>(
+    `SELECT d.issuer FROM documents d WHERE d.run_id = $1
+       AND NOT EXISTS (SELECT 1 FROM document_readings r WHERE r.document_id = d.id AND r.run_id = d.run_id AND r.content_hash = d.content_hash)`,
+    [runId],
+  );
   const changedIds = new Set(changed.map((document) => document.id));
   const withdrawn = new Set(rows.map((row) => row.document_id).filter((id) => !changedIds.has(id)));
-  return { documents: [...shared.filter((document) => !changedIds.has(document.id)), ...changed], withdrawn };
+  return { documents: [...shared.filter((document) => !changedIds.has(document.id)), ...changed], withdrawn, beingRead: new Set(unread.rows.map((row) => row.issuer)) };
 }
 
 async function saveReading(document: DocumentRow, runId: number | null, reading: DocumentReading): Promise<void> {

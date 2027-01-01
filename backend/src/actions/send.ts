@@ -6,6 +6,7 @@ import { pool } from "../db/pool.ts";
 import { recordStep, type Step } from "../records/steps.ts";
 import type { RunContext } from "../runs/context.ts";
 import { addJob } from "../worker/queue.ts";
+import { BANK_UNAVAILABLE, isBankDown, sendWhileBankIsDown } from "./bank-down.ts";
 
 /** A bank that didn't answer may still have done what we asked. We check after this many city minutes. */
 const CHECK_AFTER_MINUTES = 1;
@@ -24,17 +25,17 @@ export async function startAction(run: RunContext, file: CaseFile, request: Acti
   await sendAction(run, file.city_case_id, action);
 }
 
-/** Sends with the same key each time, so that a bank can recognise a repeated request. */
+/** Sends with the same key each time, so that a bank can recognise a repeated request. If the bank is down, it tries again at once. */
 export async function sendAction(run: RunContext, cityCaseId: string, action: ActionRow): Promise<void> {
   try {
-    const started = await run.city.startAction(cityCaseId, action.request, action.idempotency_key);
+    const started = await sendWhileBankIsDown(() => run.city.startAction(cityCaseId, action.request, action.idempotency_key), run.clock.secondsPerMinute);
     await pool.query("UPDATE actions SET status = 'STARTED', city_action_id = $2, ready_at = $3 WHERE id = $1", [action.id, started.action_id, started.ready_at]);
     action.status = "STARTED";
     action.ready_at = new Date(started.ready_at);
   } catch (error) {
     const didNotHappen = error instanceof CityError && error.status !== 504;
     action.status = didNotHappen ? "FAILED" : "UNKNOWN";
-    action.result = { status: "REJECTED", reason: error instanceof CityError ? error.code : "NO_ANSWER" };
+    action.result = { status: "REJECTED", reason: isBankDown(error) ? BANK_UNAVAILABLE : error instanceof CityError ? error.code : "NO_ANSWER" };
     await pool.query("UPDATE actions SET status = $2, result = $3 WHERE id = $1", [action.id, action.status, didNotHappen ? action.result : null]);
     await recordStep({
       runId: run.runId,
@@ -48,6 +49,15 @@ export async function sendAction(run: RunContext, cityCaseId: string, action: Ac
     });
     if (!didNotHappen) await checkLater(run, action);
   }
+}
+
+/** The request was lost because the bank was down. The bank never said no, so this is no answer and the request can go again. */
+export const neverArrived = (action: ActionRow): boolean => action.status === "FAILED" && action.result?.reason === BANK_UNAVAILABLE;
+
+/** Was a bank down a moment ago? Then the next look at the case should come soon. */
+export function bankWasJustDown(run: RunContext, file: CaseFile): boolean {
+  const moment = 2 * run.clock.secondsPerMinute * 1000;
+  return file.actions.some((action) => neverArrived(action) && Date.now() - action.created_at.getTime() < moment);
 }
 
 export async function checkLater(run: RunContext, action: Pick<ActionRow, "id" | "case_id">, minutes = CHECK_AFTER_MINUTES): Promise<void> {

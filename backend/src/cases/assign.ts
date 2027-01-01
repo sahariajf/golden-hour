@@ -49,7 +49,7 @@ async function joinCase(run: RunContext, message: MessageRow, known: KnownCase):
   } catch (error) {
     if (!(error instanceof CityError && error.code === "MESSAGE_IN_CASE")) throw error;
   }
-  await pool.query("UPDATE messages SET case_id = $3 WHERE run_id = $1 AND message_id = $2", [run.runId, message.message_id, known.id]);
+  await putInCase(run, message, known.id);
   await recordMessage(run, message, known.id, "Another message about the same theft");
   await advanceSoon(run.runId, known.id);
 }
@@ -64,11 +64,15 @@ async function openCase(run: RunContext, message: MessageRow): Promise<number> {
     [run.runId, cityCaseId, kind, understanding.title, understanding.summary, kind === "THEFT" ? understanding.transfer_refs : []],
   );
   const caseId = rows[0]!.id;
+  await putInCase(run, message, caseId);
+  await recordMessage(run, message, caseId, "A customer wrote");
+  return caseId;
+}
+
+async function putInCase(run: RunContext, message: MessageRow, caseId: number): Promise<void> {
   await pool.query("UPDATE messages SET case_id = $3 WHERE run_id = $1 AND message_id = $2", [run.runId, message.message_id, caseId]);
   // What we spent on reading the message belongs to its case.
   await pool.query("UPDATE llm_calls SET case_id = $3 WHERE run_id = $1 AND message_id = $2 AND case_id IS NULL", [run.runId, message.message_id, caseId]);
-  await recordMessage(run, message, caseId, "A customer wrote");
-  return caseId;
 }
 
 /** If we stopped after opening the case and before saving it, the city tells us its id. */

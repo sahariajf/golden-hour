@@ -30,6 +30,12 @@ export function rulesInForce(documents: ReadDocument[], bank: string, action: Ru
     .map(({ rule, document }) => ({ rule, documentId: document.id }));
 }
 
+/**
+ * Is the AI still reading a document that counts for this bank? A bank can replace a document during a run,
+ * and until the new one is read we don't know the bank's rule.
+ */
+export const isBeingRead = (issuersBeingRead: ReadonlySet<string>, bank: string): boolean => issuersBeingRead.has(bank) || issuersBeingRead.has(CITY_OFFICE);
+
 /** The channel a request needs at this time of day, such as NIGHT, or undefined. */
 export function channelAt(documents: ReadDocument[], bank: string, day: string, time: string, withdrawn: ReadonlySet<string>): string | undefined {
   for (const document of validDocuments(documents, bank, day, withdrawn)) {

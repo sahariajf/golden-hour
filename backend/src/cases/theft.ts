@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { startAction } from "../actions/send.ts";
+import { bankWasJustDown, startAction } from "../actions/send.ts";
 import { judgeTheft, type TheftJudgement } from "../ai/judge.ts";
 import { writeToCaller } from "../ai/write.ts";
 import type { Account, AccountTransfer, Transfer } from "../city/types.ts";
@@ -23,6 +23,7 @@ import { advanceAt, advanceSoon, hasNews } from "./wake.ts";
 
 const WATCH_MINUTES = 30;
 const LOOK_AGAIN_MINUTES = 5;
+const LOOK_AGAIN_MINUTES_AFTER_BANK_DOWN = 1;
 /** City Notice 2: someone who doesn't own the account hears only that we got the report, and what to do next. */
 const ONLY_FOR_THE_OWNER = [
   "We received the report.",
@@ -326,11 +327,12 @@ async function closeOrWait(context: FreezeContext, trace: Trace, holding: Traced
   await close(context, trace, judgement, outcome, [judgement.theft_reason, ...problems].join(" "));
 }
 
-/** Comes back in a few minutes, and at the latest when it is time to close. */
+/** Comes back in a few minutes, and at the latest when it is time to close. Sooner if a bank was down: the money doesn't wait for it. */
 async function lookAgain(run: RunContext, file: CaseFile): Promise<void> {
   const now = run.clock.now().getTime();
   const closing = [run.clock.endsAt.getTime() - closingMinutes(run) * 60_000, latestClosing(run).getTime()].filter((time) => time > now);
-  await advanceAt(run.runId, file.id, run.clock.toRealTime(new Date(Math.min(now + LOOK_AGAIN_MINUTES * 60_000, ...closing))));
+  const minutes = bankWasJustDown(run, file) ? LOOK_AGAIN_MINUTES_AFTER_BANK_DOWN : LOOK_AGAIN_MINUTES;
+  await advanceAt(run.runId, file.id, run.clock.toRealTime(new Date(Math.min(now + minutes * 60_000, ...closing))));
 }
 
 async function close({ run, file, stolen }: FreezeContext, trace: Trace, judgement: TheftJudgement, outcome: Outcome, reason: string): Promise<void> {
