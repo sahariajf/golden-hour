@@ -145,3 +145,39 @@ export interface AdminBank {
 }
 
 export interface Run { id: number; label: string; status: "JOINING" | "RUNNING" | "ENDED"; startedAt: string }
+
+/** One thing that happened in a run. "at" is the real time in seconds since the run started. */
+export interface Moment {
+  id: string;
+  at: number;
+  kind: Step["kind"] | "MESSAGE" | "AI";
+  title: string;
+  reason: string | null;
+  result: string | null;
+  documents: string[];
+  evidence: string[];
+  unsure: string[];
+  ai: { model: string; seconds: number; costUsd: number } | null;
+  milestone: "ASKED_BANK" | "FROZEN" | null;
+}
+
+/** Everything that happened after one message, or after all messages of one case. */
+export interface Story {
+  id: string;
+  caseId: number | null;
+  label: string | null;
+  title: string;
+  outcome: Outcome | null;
+  bank: BankId;
+  customerName: string;
+  text: string;
+  doneAt: number | null;               // null while we work on it
+  moments: Moment[];
+}
+
+export interface LiveRun {
+  canStart: boolean;                   // the Test Runner is connected, so we can start a practice run
+  run: { id: number; label: string; status: Run["status"]; secondsPerMinute: number | null; cityStart: string | null; endsAt: string | null } | null;
+  now: number;                         // seconds since the run started
+  stories: Story[];
+}

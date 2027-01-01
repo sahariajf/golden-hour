@@ -149,6 +149,25 @@ test("links victims whose money went through the same account, but not customers
   assert.deepEqual((await call("doel", "GET", `/cases/${first}`)).body.linkedCases, [{ id: second, label: "K-11", reason: "Stolen money of both cases went to DW-70" }]);
 });
 
+test("only the admin sees a run as it happened, with each step at its real second", options, async () => {
+  assert.equal((await call("bcb", "GET", "/admin/live?run=1")).status, 403);
+  assert.equal((await call("bcb", "POST", "/admin/practice", { problem: "test-1" })).status, 403);
+  const start = new Date("2027-01-01T12:00:00Z");
+  const later = (seconds: number) => new Date(start.getTime() + seconds * 1000);
+  const runId = (await pool.query("INSERT INTO runs (city_url, city_run_id, status, seconds_per_minute) VALUES ('x', 'R-9', 'ENDED', 9) RETURNING id")).rows[0].id as number;
+  const event = (n: number, kind: string, seconds: number, payload: object) => pool.query("INSERT INTO events (run_id, n, kind, city_time, payload, received_at) VALUES ($1, $2, $3, $4, $5, $6)", [runId, n, kind, start, payload, later(seconds)]);
+  await event(1, "RUN_STARTED", 0, {});
+  await event(2, "MESSAGE", 10, { id: "MSG-9" });
+  await pool.query("INSERT INTO messages (run_id, message_id, bank, customer, text, attachments, city_time, reply) VALUES ($1, 'MSG-9', 'BCB', $2, 'call me on 01712-345678', '[]', $3, 'ok')", [runId, { name: "A Customer", accounts: [] }, start]);
+  await pool.query("INSERT INTO llm_calls (run_id, message_id, purpose, model, input_tokens, output_tokens, cost_usd, duration_ms, created_at) VALUES ($1, 'MSG-9', 'understand a message', 'm', 1, 1, 0.01, 2000, $2)", [runId, later(13)]);
+  await pool.query("INSERT INTO steps (run_id, message_id, kind, title, created_at) VALUES ($1, 'MSG-9', 'DECISION', 'Answered a question', $2)", [runId, later(15)]);
+  const { body, text } = await call("admin", "GET", `/admin/live?run=${runId}`);
+  assert.deepEqual(body.stories[0].moments.map((moment: { kind: string; at: number }) => [moment.kind, moment.at]), [["MESSAGE", 10], ["AI", 11], ["DECISION", 15]]);
+  assert.equal(body.stories[0].doneAt, 15);
+  assert.ok(!text.includes("345678"), "a phone number is hidden");
+  assert.equal((await call("admin", "POST", "/admin/practice", { problem: "test-1" })).body.error, "NOT_POSSIBLE");
+});
+
 test("a suspended bank is out at once, and back after it is restored", options, async () => {
   await call("admin", "POST", "/admin/banks/NEON/suspend");
   const locked = await call("neon", "GET", "/cases");

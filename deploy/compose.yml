@@ -24,6 +24,7 @@ services:
       DATABASE_URL: postgres://golden:${DB_PASSWORD}@db:5432/golden
       CITY_URL: ${CITY_URL}
       CITY_KEY: ${CITY_KEY}
+      EVENTS_URL: ${EVENTS_URL:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
       ADMIN_EMAIL: ${ADMIN_EMAIL}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}

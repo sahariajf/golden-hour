@@ -78,13 +78,14 @@ npm install
 npm run dev             # http://localhost:3000
 ```
 
-Press Start in the Test Runner, and watch the cases appear.
+Press Start in the Test Runner, and watch the cases appear. As the admin, "Live run" shows each message with a stopwatch: live, or played again from our records.
 
 ### Settings of the backend
 
 | Name | Meaning |
 |---|---|
 | `CITY_URL`, `CITY_KEY` | Test Runner or Evaluator. Only these two change between them |
+| `EVENTS_URL` | Our own event API, as the Test Runner reaches it. Lets the admin start practice runs on the "Live run" page. Leave it out on the Evaluator |
 | `DATABASE_URL` | PostgreSQL |
 | `ANTHROPIC_API_KEY` | Claude |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | The first admin of the website |

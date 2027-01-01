@@ -7,6 +7,12 @@ const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", y
 
 export const formatTaka = (amount: number) => `৳${taka.format(amount)}`;
 
+/** A stopwatch: "0:07.0", "2:11.2". */
+export function formatStopwatch(seconds: number): string {
+  const tenths = Math.max(0, Math.round(seconds * 10));
+  return `${Math.floor(tenths / 600)}:${String(Math.floor((tenths % 600) / 10)).padStart(2, "0")}.${tenths % 10}`;
+}
+
 /** One case costs less than a cent, so small amounts need more digits. */
 export const formatUsd = (amount: number) => `$${amount.toFixed(amount < 1 ? 4 : 2)}`;
 
