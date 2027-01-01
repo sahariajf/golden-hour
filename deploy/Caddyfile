@@ -1,3 +1,10 @@
+{
+	servers {
+		# The server's own Caddy tells us that the visitor came over HTTPS.
+		trusted_proxies static private_ranges
+	}
+}
+
 # The server's own Caddy handles HTTPS and sends our host name here.
 :80 {
 	@backend path /events /health /api/*

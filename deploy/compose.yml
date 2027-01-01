@@ -25,6 +25,8 @@ services:
       CITY_URL: ${CITY_URL}
       CITY_KEY: ${CITY_KEY}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      ADMIN_EMAIL: ${ADMIN_EMAIL}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
     mem_limit: 768m
     cpus: 1
     depends_on:
