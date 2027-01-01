@@ -32,7 +32,7 @@ export function DocumentList() {
             <>
               <Field label="Find a document" type="search" value={search} onChange={({ target }) => setSearch(target.value)} />
               {shown.length === 0
-                ? <EmptyState>No document fits this search.</EmptyState>
+                ? (asked && search === asked ? <NamedDocument id={asked} /> : <EmptyState>No document fits this search.</EmptyState>)
                 : (
                   <ul className="flex flex-col gap-2">
                     {shown.map((d) => <li key={d.id} className="genie overflow-clip rounded-panel border border-line bg-surface"><DocumentRow item={d} startOpen={d.id === asked} /></li>)}
@@ -43,6 +43,16 @@ export function DocumentList() {
         }}
       </Loaded>
     </>
+  );
+}
+
+/** A case can name a rule of another bank. It isn't in the list, but the officers of that case may read it. */
+function NamedDocument({ id }: { id: string }) {
+  const query = useApi<BankDocument>(`/documents/${encodeURIComponent(id)}`, 30_000);
+  return (
+    <Loaded query={query}>
+      {(item) => <div className="overflow-clip rounded-panel border border-line bg-surface"><DocumentRow item={item} startOpen /></div>}
+    </Loaded>
   );
 }
 

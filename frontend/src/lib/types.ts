@@ -71,6 +71,44 @@ export interface CaseDetail extends CaseSummary {
   messages: CallerMessage[];
   freezes: Freeze[];
   linkedCases: { id: number; label: string; reason: string }[];
+  messageToCaller: string | null;      // null while the case is open, or if your bank may not see it
+  reportToBank: string | null;
+  decisions: Decision[];               // what this person can mark as wrong
+  corrections: Correction[];
+  usedCorrections: UsedCorrection[];   // corrections of earlier cases that helped with this one
+}
+
+export interface Decision { about: "THEFT" | "ACCOUNT" | "RELEASE"; account: string | null; text: string }
+
+export interface Correction {
+  id: number;
+  weDecided: string;
+  reason: string;
+  by: string;
+  bank: BankId;
+  at: string;
+}
+
+export interface UsedCorrection {
+  id: number;
+  bank: BankId;
+  reason: string;
+  how: string;
+  fromCaseId: number;
+  fromCaseLabel: string;
+  fromRunLabel: string;
+}
+
+/** A question that we answered without a case. */
+export interface Answer {
+  id: string;
+  at: string;
+  bank: BankId;
+  customerName: string;
+  text: string;
+  reply: string;
+  documents: string[];
+  llmCostUsd: number;
 }
 
 export interface Freeze {

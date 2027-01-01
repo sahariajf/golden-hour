@@ -7,7 +7,9 @@ import { useApi, useRunQuery } from "@/lib/hooks";
 import { HIDDEN } from "@/lib/labels";
 import type { CallerMessage, CaseDetail } from "@/lib/types";
 import { CaseBadges } from "./CaseBadges";
+import { Corrections } from "./Corrections";
 import { GoldenHour } from "./HourRing";
+import { Letters } from "./Letters";
 import { MoneyMap } from "./MoneyMap";
 import { ReasonPanel } from "./ReasonPanel";
 import { StepList } from "./StepList";
@@ -31,15 +33,21 @@ export function CaseView({ id, base }: Props) {
         {(item) => (
           <>
             <Header item={item} />
-            <Panel title="Where the money went">
-              {item.accounts.length > 0
-                ? <MoneyMap accounts={item.accounts} transfers={item.transfers} />
-                : <p className="text-muted">No money followed yet. The map appears after the first look-up.</p>}
-            </Panel>
+            {item.kind === "THEFT" && (
+              <Panel title="Where the money went">
+                {item.accounts.length > 0
+                  ? <MoneyMap accounts={item.accounts} transfers={item.transfers} />
+                  : <p className="text-muted">No money followed yet. The map appears after the first look-up.</p>}
+              </Panel>
+            )}
             <div className="grid items-start gap-6 lg:grid-cols-[3fr_2fr]">
-              <div className="flex min-w-0 flex-col gap-6 lg:order-2"><ReasonPanel item={item} documentHref={documentHref} /></div>
+              <div className="flex min-w-0 flex-col gap-6 lg:order-2">
+                <ReasonPanel item={item} documentHref={documentHref} />
+                <Corrections item={item} base={base} onSaved={(changed) => query.mutate(changed, { revalidate: false })} />
+              </div>
               <Panel title="Steps"><StepList steps={item.steps} documentHref={documentHref} /></Panel>
             </div>
+            <Letters item={item} />
             <div className="grid items-start gap-6 lg:grid-cols-2">
               <Panel title="Messages from the caller">
                 {item.messages.length === 0 && <p className="text-muted">No messages in this case.</p>}
@@ -64,10 +72,13 @@ export function CaseView({ id, base }: Props) {
 }
 
 function Header({ item }: { item: CaseDetail }) {
-  const amounts = [
+  const stolenMoney = [
     { text: "Stolen", value: formatTaka(item.stolen), colour: "" },
     { text: "Frozen", value: formatTaka(item.frozen), colour: "text-frozen" },
     { text: "Taken as cash", value: formatTaka(item.takenAsCash), colour: item.takenAsCash ? "text-lost" : "" },
+  ];
+  const amounts = [
+    ...(item.kind === "THEFT" ? stolenMoney : []),
     { text: "LLM cost", value: formatUsd(item.llmCostUsd), colour: "" },
   ];
   return (

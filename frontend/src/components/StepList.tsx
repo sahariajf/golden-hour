@@ -34,7 +34,7 @@ export function StepList({ steps, documentHref }: Props) {
               <p className={`text-sm ${failed ? "font-semibold text-lost" : "text-muted"}`}>{STEP_KIND[step.kind]}</p>
               <h3 className="font-semibold wrap-break-word">{step.title}</h3>
               {step.reason && <p className="wrap-break-word">{step.reason}</p>}
-              {step.result && <p className="wrap-break-word"><span className="text-muted">Result: </span>{step.result}</p>}
+              {step.result && <p className="wrap-break-word whitespace-pre-wrap"><span className="text-muted">Result: </span>{step.result}</p>}
               <Codes label="Rule" ids={step.documents} hrefOf={documentHref} />
               <Codes label="Evidence" ids={step.evidence} />
               {step.unsure.length > 0 && (
