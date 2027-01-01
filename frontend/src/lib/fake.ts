@@ -9,7 +9,7 @@ const base = { runLabel: "R-1", openedAt: "2027-01-01T23:10:00+06:00", updatedAt
 const freezes: Freeze[] = [
   { id: "FZ-1", caseId: 1, accountId: "NB-4471", bank: "NEON", amount: 50000, kind: "TEMPORARY", status: "ACTIVE", minutesLeft: 8 },
   { id: "FZ-2", caseId: 1, accountId: "SK-8810", bank: "SKY", amount: 20000, kind: "PERMANENT", status: "ACTIVE", minutesLeft: null },
-  { id: "FZ-3", caseId: 1, accountId: "OH-3302", bank: "OHB", amount: 10000, kind: "PERMANENT", status: "STARTING", minutesLeft: null },
+  { id: "FZ-3", caseId: 1, accountId: "OH-3302", bank: "OHB", amount: 10000, kind: "PERMANENT", status: "ACTIVE", minutesLeft: null },
   { id: "FZ-4", caseId: 3, accountId: "NB-7719", bank: "NEON", amount: 12000, kind: "PERMANENT", status: "RELEASED", minutesLeft: null },
 ];
 
@@ -42,11 +42,17 @@ const steps: Step[] = [
 ];
 
 for (let id = 4; id <= 14; id++) {
+  const outcome = (["RECOVERED", "PARTIAL", "LOST", "REJECTED"] as const)[id % 4];
+  const bank = (["BCB", "DOEL", "NEON", "OHB", "SKY"] as const)[id % 5];
+  const frozen = outcome === "RECOVERED" ? id * 5000 : outcome === "PARTIAL" ? id * 3000 : 0;
   summaries.push({
-    ...base, id, label: `K-${id}`, title: `Made-up closed case ${id}`, kind: "THEFT", state: "CLOSED",
-    outcome: (["RECOVERED", "PARTIAL", "LOST", "REJECTED"] as const)[id % 4], urgent: null, confidence: "SURE", unsure: [],
-    banks: ["NEON", "SKY"], stolen: id * 5000, frozen: id % 4 === 0 ? id * 5000 : 0, takenAsCash: 0, llmCostUsd: 0.003,
+    ...base, id, label: `K-${id}`, title: `Made-up closed case ${id}`, kind: "THEFT", state: "CLOSED", outcome,
+    urgent: null, confidence: "SURE", unsure: [], banks: bank === "NEON" ? ["NEON"] : ["NEON", bank], stolen: id * 5000, frozen,
+    takenAsCash: outcome === "PARTIAL" ? id * 2000 : outcome === "LOST" ? id * 4000 : 0, llmCostUsd: 0.003,
   });
+  if (frozen) {
+    freezes.push({ id: `FZ-${100 + id}`, caseId: id, accountId: `${bank}-${100 + id}`, bank, amount: frozen, kind: "PERMANENT", status: "ACTIVE", minutesLeft: null });
+  }
 }
 
 /** One city minute is 9 seconds. */

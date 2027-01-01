@@ -10,7 +10,8 @@ export const formatTaka = (amount: number) => `৳${taka.format(amount)}`;
 /** One case costs less than a cent, so small amounts need more digits. */
 export const formatUsd = (amount: number) => `$${amount.toFixed(amount < 1 ? 4 : 2)}`;
 
-export const formatTime = (value: string) => safely(dayAndTime, value);
+/** Our own failures can have no city time. */
+export const formatTime = (value: string | null) => (value ? safely(dayAndTime, value) : "");
 export const formatClock = (value: string) => safely(clock, value);
 export const formatDay = (value: string) => safely(day, value);
 
