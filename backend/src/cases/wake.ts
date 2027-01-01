@@ -8,6 +8,12 @@ export async function advanceSoon(runId: number, caseId: number, db: Db = pool):
   await addJob(db, { runId, lane: caseLane(caseId), kind: "ADVANCE", payload: { caseId }, priority: 20 });
 }
 
+/** Is something new waiting for this case right now, such as evidence or the answer of a bank? */
+export async function hasNews(caseId: number): Promise<boolean> {
+  const { rows } = await pool.query("SELECT 1 FROM jobs WHERE lane = $1 AND status = 'READY' AND run_at <= now() LIMIT 1", [caseLane(caseId)]);
+  return rows.length > 0;
+}
+
 /** Looks at a case again at a later time. Each case has only one such alarm. */
 export async function advanceAt(runId: number, caseId: number, runAt: Date): Promise<void> {
   await pool.query("DELETE FROM jobs WHERE lane = $1 AND kind = 'ADVANCE' AND status = 'READY' AND run_at > now()", [caseLane(caseId)]);

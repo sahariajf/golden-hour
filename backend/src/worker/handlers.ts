@@ -6,7 +6,7 @@ import { answerMessage } from "../cases/question.ts";
 import { readMessage } from "../cases/read-message.ts";
 import { advanceRelease } from "../cases/release.ts";
 import { advanceTheft } from "../cases/theft.ts";
-import { advanceSoon } from "../cases/wake.ts";
+import { advanceSoon, caseLane } from "../cases/wake.ts";
 import { CityError, CityRun } from "../city/client.ts";
 import type { ActionResult, CityEvent, EventOf } from "../city/types.ts";
 import { pool } from "../db/pool.ts";
@@ -17,7 +17,7 @@ import { markRunEnded, runContext } from "../runs/context.ts";
 import { addJob, type Job } from "./queue.ts";
 import type { JobHandler } from "./worker.ts";
 
-type EventHandler<K extends CityEvent["kind"]> = (event: EventOf<K>, runId: number, cityRunId: string) => Promise<void>;
+type EventHandler<K extends CityEvent["kind"]> = (event: EventOf<K>, runId: number, cityRunId: string, job: Job) => Promise<void>;
 
 async function connectBank(event: EventOf<"BANK_JOINED">, runId: number, cityRunId: string): Promise<void> {
   await new CityRun(cityRunId).connectBank(event.bank, event.token);
@@ -50,7 +50,12 @@ async function receiveMessage(event: EventOf<"MESSAGE">, runId: number): Promise
 
 async function receiveUpdate(event: EventOf<"CALLER_UPDATE">, runId: number): Promise<void> {
   const caseId = await caseOfMessage(runId, event.message_id);
-  if (!caseId) return;
+  // It waits in the lane of its case, so that a case can't close while new evidence is being read.
+  if (caseId) await addJob(pool, { runId, lane: caseLane(caseId), kind: "ADD_EVIDENCE", payload: { n: event.n, caseId }, priority: 10 });
+}
+
+async function addEvidence(event: EventOf<"CALLER_UPDATE">, runId: number, _cityRunId: string, job: Job): Promise<void> {
+  const caseId = job.payload.caseId as number;
   await saveEvidence(await runContext(runId), caseId, { messageId: event.message_id, info: event.info as never, evidenceId: event.evidence_id, text: event.text, files: event.attachments });
   await advanceSoon(runId, caseId);
 }
@@ -102,7 +107,7 @@ function onEvent<K extends CityEvent["kind"]>(handle: EventHandler<K>): JobHandl
     const { rows } = await pool.query<{ payload: EventOf<K>; city_run_id: string }>("SELECT e.payload, r.city_run_id FROM events e JOIN runs r ON r.id = e.run_id WHERE e.run_id = $1 AND e.n = $2", [job.run_id, job.payload.n]);
     const row = rows[0];
     if (!row) throw new Error(`Event ${job.payload.n} of run ${job.run_id} is missing`);
-    await handle(row.payload, job.run_id, row.city_run_id);
+    await handle(row.payload, job.run_id, row.city_run_id, job);
   };
 }
 
@@ -125,6 +130,7 @@ const all: Record<string, JobHandler> = {
   MESSAGE: onEvent(receiveMessage),
   ACTION_RESULT: onEvent(async (event: EventOf<"ACTION_RESULT">, runId) => receiveResult(await runContext(runId), event.action_id, event.result)),
   CALLER_UPDATE: onEvent(receiveUpdate),
+  ADD_EVIDENCE: onEvent(addEvidence),
   TRANSFER_SEEN: onEvent(seeTransfer),
   FREEZE_LAPSED: onEvent(loseFreeze),
   RULE_CHANGE: onEvent(changeRule),
